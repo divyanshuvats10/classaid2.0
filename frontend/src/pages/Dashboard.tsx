@@ -148,15 +148,26 @@ const Dashboard = () => {
     }
   };
 
+  // Reload complaints, e.g. after a refused action, since someone else may have changed them
+  const refreshComplaints = async () => {
+    try {
+      const response = await api.get("/dashboard");
+      setComplaints(response.data.complaints);
+    } catch (error) {
+      console.error("Error refreshing complaints:", error);
+    }
+  };
+
   const handleMarkAsLooking = async (complaintId: string) => {
     try {
       await api.patch(`/complaints/${complaintId}/looking`);
       // Refresh complaints
       const response = await api.get("/dashboard");
       setComplaints(response.data.complaints);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error marking complaint as looking into it:", error);
-      alert("Failed to mark complaint");
+      alert(error.response?.data?.message || "Failed to mark complaint");
+      await refreshComplaints();
     }
   };
 
@@ -168,9 +179,10 @@ const Dashboard = () => {
       // Refresh complaints
       const response = await api.get("/dashboard");
       setComplaints(response.data.complaints);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error resolving complaint:", error);
-      alert("Failed to resolve complaint");
+      alert(error.response?.data?.message || "Failed to resolve complaint");
+      await refreshComplaints();
     }
   };
 
@@ -180,9 +192,10 @@ const Dashboard = () => {
       // Refresh complaints
       const response = await api.get("/dashboard");
       setComplaints(response.data.complaints);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error reverting complaint to pending:", error);
-      alert("Failed to revert complaint");
+      alert(error.response?.data?.message || "Failed to revert complaint");
+      await refreshComplaints();
     }
   };
 
@@ -192,9 +205,10 @@ const Dashboard = () => {
       // Refresh complaints
       const response = await api.get("/dashboard");
       setComplaints(response.data.complaints);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error updating like status:", error);
-      alert("Failed to update like status");
+      alert(error.response?.data?.message || "Failed to update like status");
+      await refreshComplaints();
     }
   };
 

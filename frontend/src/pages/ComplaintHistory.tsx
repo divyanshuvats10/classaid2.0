@@ -67,6 +67,10 @@ const ComplaintHistory = () => {
       setComplaints(response.data);
     } catch (error: any) {
       alert(error.response?.data?.message || "Error resolving complaint");
+      const response = await api.get(
+        `/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${roomNumber}/objects/${objectNumber}/complaints`
+      ).catch(() => null);
+      if (response) setComplaints(response.data);
     }
   };
 
@@ -111,7 +115,9 @@ const ComplaintHistory = () => {
   };
 
   const getStatusColor = (status: string) => {
-    return status === "pending" ? "bg-yellow-500" : "bg-green-500";
+    if (status === "pending") return "bg-yellow-500";
+    if (status === "looking") return "bg-blue-500";
+    return "bg-green-500";
   };
 
   return (

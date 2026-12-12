@@ -54,6 +54,70 @@ declare module "express-session" {
   }
 }
 
+const PUBLIC_ROLES = ["student", "teacher"];
+const OPEN_STATUSES = ["pending", "looking"];
+const ASSET_TYPES = ["board", "projector", "ac", "fan", "table", "chair", "tablechair", "door"] as const;
+type AssetType = (typeof ASSET_TYPES)[number];
+
+const emptyAssets = () => ({
+  board: [], projector: [], ac: [], fan: [], table: [], chair: [], tablechair: [], door: []
+});
+
+// Matches complaints that have not been archived (older documents have no `archived` field).
+const notArchived = { archived: { $ne: true } };
+
+// Keep complaints when their location is deleted, so resolved work stays in
+// worker history; archived complaints are hidden from the active lists.
+async function archiveComplaints(filter: Record<string, unknown>) {
+  await Complaint.updateMany(
+    { ...filter, ...notArchived },
+    { $set: { archived: true, archivedAt: new Date() } }
+  );
+}
+
+// Make each object's status agree with its open complaints: an object with an
+// open complaint is "broken" and linked to the oldest one; an object whose
+// linked complaints are all closed goes back to "working". Objects with no
+// complaint link keep whatever status the admin gave them.
+async function reconcileRoomAssets(buildingNumber: string, floorNumber: string, roomNumber: string, assets: any) {
+  if (!assets) return;
+  const open = await Complaint.find({
+    buildingNumber,
+    floorNumber,
+    roomNumber,
+    status: { $in: OPEN_STATUSES },
+    ...notArchived
+  })
+    .sort({ dateLogged: 1 })
+    .select("_id objectNumber");
+  const openByObject = new Map<string, mongoose.Types.ObjectId>();
+  for (const c of open) {
+    if (!openByObject.has(c.objectNumber)) openByObject.set(c.objectNumber, c._id as mongoose.Types.ObjectId);
+  }
+  for (const type of ASSET_TYPES) {
+    for (const asset of assets[type] || []) {
+      const complaintId = openByObject.get(`${type}-${asset.number}`);
+      if (complaintId) {
+        asset.status = "broken";
+        asset.complaintId = complaintId;
+      } else if (asset.complaintId) {
+        asset.status = "working";
+        asset.complaintId = undefined;
+      }
+    }
+  }
+}
+
+// Load a room, reconcile its object statuses with open complaints, and save.
+async function syncRoomStatuses(buildingNumber: string, floorNumber: string, roomNumber: string) {
+  const building = await Building.findOne({ buildingNumber });
+  const room = building?.floors.find((f) => f.floorNumber === floorNumber)?.rooms.find((r) => r.roomNumber === roomNumber);
+  if (!building || !room?.layout?.assets) return;
+  await reconcileRoomAssets(buildingNumber, floorNumber, roomNumber, room.layout.assets);
+  building.markModified("floors");
+  await building.save();
+}
+
 // Register Route
 app.post("/register", async (req: Request, res: Response) => {
   try {
@@ -61,8 +125,21 @@ app.post("/register", async (req: Request, res: Response) => {
     if (!registration_number || !name || !password || !role) {
       return res.status(400).json({ message: "All fields are required" });
     }
+    if (
+      typeof registration_number !== "string" ||
+      typeof name !== "string" ||
+      typeof password !== "string" ||
+      typeof role !== "string"
+    ) {
+      return res.status(400).json({ message: "Invalid input" });
+    }
     if (!["student", "worker", "admin", "teacher"].includes(role)) {
       return res.status(400).json({ message: "Invalid role" });
+    }
+    // Anyone can sign up as a student or teacher. Worker and admin accounts
+    // can only be created by an admin who is logged in.
+    if (!PUBLIC_ROLES.includes(role) && req.session.user?.role !== "admin") {
+      return res.status(403).json({ message: "Only an admin can create worker or admin accounts" });
     }
     const existingUser = await User.findOne({ registration_number });
     if (existingUser) {
@@ -118,11 +195,14 @@ app.get("/dashboard", async (req: Request, res: Response) => {
       return res.status(404).json({ message: "User not found" });
     }
     
+    // Archived complaints whose location was deleted are hidden, except resolved
+    // ones, which stay visible as history.
+    const visibleComplaints = { $or: [notArchived, { status: "resolved" }] };
     let complaints: any[] = [];
     if (user.role === "admin" || user.role === "worker") {
-      complaints = await Complaint.find().sort({ dateLogged: -1 });
+      complaints = await Complaint.find(visibleComplaints).sort({ dateLogged: -1 });
     } else if (user.role === "student" || user.role === "teacher") {
-      complaints = await Complaint.find({ "loggedBy.registrationNumber": user.registration_number }).sort({ dateLogged: -1 });
+      complaints = await Complaint.find({ ...visibleComplaints, "loggedBy.registrationNumber": user.registration_number }).sort({ dateLogged: -1 });
     }
     res.json({ user, complaints });
   } catch (err) {
@@ -175,8 +255,8 @@ app.delete("/buildings/:buildingNumber", async (req: Request, res: Response) => 
     if (!building) {
       return res.status(404).json({ message: "Block not found" });
     }
-    // Delete all complaints related to this building
-    await Complaint.deleteMany({ buildingNumber: req.params.buildingNumber });
+    // Archive (not delete) this block's complaints so worker history is kept
+    await archiveComplaints({ buildingNumber: req.params.buildingNumber });
     await Building.deleteOne({ buildingNumber: req.params.buildingNumber });
     res.json({ message: "Block deleted successfully" });
   } catch (error) {
@@ -240,8 +320,8 @@ app.delete("/buildings/:buildingNumber/floors/:floorNumber", async (req: Request
     if (!floor) {
       return res.status(404).json({ message: "Floor not found" });
     }
-    // Delete all complaints related to this floor
-    await Complaint.deleteMany({ buildingNumber: req.params.buildingNumber, floorNumber: req.params.floorNumber });
+    // Archive (not delete) this floor's complaints so worker history is kept
+    await archiveComplaints({ buildingNumber: req.params.buildingNumber, floorNumber: req.params.floorNumber });
     building.floors = building.floors.filter((f) => f.floorNumber !== req.params.floorNumber);
     await building.save();
     res.json({ message: "Floor deleted successfully" });
@@ -391,8 +471,8 @@ app.delete("/buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber", a
     if (!room) {
       return res.status(404).json({ message: "Room not found" });
     }
-    // Delete all complaints related to this room
-    await Complaint.deleteMany({
+    // Archive (not delete) this room's complaints so worker history is kept
+    await archiveComplaints({
       buildingNumber: req.params.buildingNumber,
       floorNumber: req.params.floorNumber,
       roomNumber: req.params.roomNumber
@@ -452,23 +532,53 @@ app.patch("/buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/layo
       return res.status(400).json({ message: "Layout data is required" });
     }
     
-    // Update layout with new structure
-    room.layout = {
-      layoutType: layout.layoutType || "custom",
-      gridRows: layout.gridRows || 14,
-      gridCols: layout.gridCols || 22,
-      assets: layout.assets || {
-        board: [],
-        projector: [],
-        ac: [],
-        fan: [],
-        table: [],
-        chair: [],
-        tablechair: [],
-        door: []
+    // Keep only valid objects of known types, one per number
+    const assets: Record<AssetType, any[]> = emptyAssets();
+    for (const type of ASSET_TYPES) {
+      const incoming = Array.isArray(layout.assets?.[type]) ? layout.assets[type] : [];
+      const seen = new Set<number>();
+      for (const a of incoming) {
+        const number = Number(a?.number);
+        const row = Number(a?.row);
+        const col = Number(a?.col);
+        if (![number, row, col].every(Number.isInteger) || seen.has(number)) continue;
+        seen.add(number);
+        const status = ["working", "faulty", "pending", "broken"].includes(a.status) ? a.status : "working";
+        // complaintId from the client may be stale; reconcileRoomAssets recomputes it
+        const asset: any = { number, row, col, status };
+        if (a.complaintId && mongoose.isValidObjectId(a.complaintId)) asset.complaintId = a.complaintId;
+        assets[type].push(asset);
       }
+    }
+
+    // Objects removed in the editor: archive their complaints, the same as the delete-object route
+    const oldKeys = new Set<string>();
+    for (const type of ASSET_TYPES) {
+      for (const a of (room.layout?.assets as any)?.[type] || []) oldKeys.add(`${type}-${a.number}`);
+    }
+    for (const type of ASSET_TYPES) {
+      for (const a of assets[type]) oldKeys.delete(`${type}-${a.number}`);
+    }
+    if (oldKeys.size > 0) {
+      await archiveComplaints({
+        buildingNumber: req.params.buildingNumber,
+        floorNumber: req.params.floorNumber,
+        roomNumber: req.params.roomNumber,
+        objectNumber: { $in: [...oldKeys] }
+      });
+    }
+
+    // Open complaints override what the editor sent, so saving a layout that was
+    // loaded before a complaint came in (or after one was resolved) cannot undo it
+    await reconcileRoomAssets(req.params.buildingNumber, req.params.floorNumber, req.params.roomNumber, assets);
+
+    room.layout = {
+      layoutType: ["layout1", "custom", "none"].includes(layout.layoutType) ? layout.layoutType : "custom",
+      gridRows: Number.isInteger(layout.gridRows) && layout.gridRows > 0 ? layout.gridRows : 14,
+      gridCols: Number.isInteger(layout.gridCols) && layout.gridCols > 0 ? layout.gridCols : 22,
+      assets
     };
-    
+
     await building.save();
     res.json({ message: "Layout updated successfully", layout: room.layout });
   } catch (error) {
@@ -600,8 +710,8 @@ app.delete("/buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/obj
     if (!room) {
       return res.status(404).json({ message: "Room not found" });
     }
-    // Delete all complaints related to this object
-    await Complaint.deleteMany({
+    // Archive (not delete) this object's complaints so worker history is kept
+    await archiveComplaints({
       buildingNumber: req.params.buildingNumber,
       floorNumber: req.params.floorNumber,
       roomNumber: req.params.roomNumber,
@@ -660,7 +770,10 @@ app.patch("/buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/obje
     if (status !== undefined) typeAssets[objectIndex].status = status;
     if (row !== undefined) typeAssets[objectIndex].row = row;
     if (col !== undefined) typeAssets[objectIndex].col = col;
-    
+
+    // An object with an open complaint stays broken until the complaint is resolved
+    await reconcileRoomAssets(req.params.buildingNumber, req.params.floorNumber, req.params.roomNumber, room.layout.assets);
+
     await building.save();
     res.json({ message: "Object updated successfully", object: typeAssets[objectIndex] });
   } catch (error) {
@@ -676,7 +789,8 @@ app.get("/buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/object
       buildingNumber: req.params.buildingNumber,
       floorNumber: req.params.floorNumber,
       roomNumber: req.params.roomNumber,
-      objectNumber: req.params.objectNumber
+      objectNumber: req.params.objectNumber,
+      ...notArchived
     }).sort({ dateLogged: -1 });
     res.json(complaints);
   } catch (error) {
@@ -694,6 +808,9 @@ app.post("/complaints", async (req: Request, res: Response) => {
   if (!objectNumber || !buildingNumber || !floorNumber || !roomNumber || !text) {
     return res.status(400).json({ message: "All fields are required" });
   }
+  if ([objectNumber, buildingNumber, floorNumber, roomNumber, text].some((v) => typeof v !== "string")) {
+    return res.status(400).json({ message: "Invalid input" });
+  }
   try {
     const complaint = new Complaint({
       objectNumber,
@@ -709,26 +826,9 @@ app.post("/complaints", async (req: Request, res: Response) => {
     });
     await complaint.save();
 
-    // Also update the related object in the building layout to mark it as broken and link complaintId
+    // Mark the object as broken and link it to its oldest open complaint
     try {
-      const [type, numStr] = objectNumber.split("-");
-      const number = parseInt(numStr);
-      const building = await Building.findOne({ buildingNumber });
-      if (building) {
-        const floor = building.floors.find((f) => f.floorNumber === floorNumber);
-        if (floor) {
-          const room = floor.rooms.find((r) => r.roomNumber === roomNumber);
-          if (room && room.layout && room.layout.assets && Array.isArray(room.layout.assets[type as keyof typeof room.layout.assets])) {
-            const assets = room.layout.assets[type as keyof typeof room.layout.assets] as any[];
-            const asset = assets.find((a) => a.number === number);
-            if (asset) {
-              asset.status = "broken";
-              asset.complaintId = complaint._id;
-              await building.save();
-            }
-          }
-        }
-      }
+      await syncRoomStatuses(buildingNumber, floorNumber, roomNumber);
     } catch (err) {
       console.error("Error linking complaint to object:", err);
     }
@@ -740,7 +840,26 @@ app.post("/complaints", async (req: Request, res: Response) => {
   }
 });
 
-// Mark complaint as "looking into it" (Admin/Worker)
+// Explain why a status change was refused: 404 if the complaint is missing,
+// otherwise 409 with its current state.
+async function rejectTransition(res: Response, id: string, action: string) {
+  const current = await Complaint.findById(id).select("status archived lookingInto");
+  if (!current) {
+    return res.status(404).json({ message: "Complaint not found" });
+  }
+  if (current.archived) {
+    return res.status(409).json({ message: "This complaint was archived because its location was deleted" });
+  }
+  if (current.status === "resolved") {
+    return res.status(409).json({ message: `Cannot ${action}: complaint is already resolved` });
+  }
+  if (current.status === "looking" && current.lookingInto?.name) {
+    return res.status(409).json({ message: `Cannot ${action}: ${current.lookingInto.name} is looking into this complaint` });
+  }
+  return res.status(409).json({ message: `Cannot ${action}: complaint is ${current.status}` });
+}
+
+// Mark complaint as "looking into it" (Admin/Worker). Only a pending complaint can be claimed.
 app.patch("/complaints/:id/looking", async (req: Request, res: Response) => {
   if (!req.session.user) {
     return res.status(401).json({ message: "Not logged in" });
@@ -748,22 +867,29 @@ app.patch("/complaints/:id/looking", async (req: Request, res: Response) => {
   if (req.session.user.role !== "admin" && req.session.user.role !== "worker") {
     return res.status(403).json({ message: "Unauthorized: Admins and Workers only" });
   }
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(404).json({ message: "Complaint not found" });
+  }
   try {
-    const complaint = await Complaint.findById(req.params.id);
+    // Atomic: two workers clicking at once cannot both claim it
+    const complaint = await Complaint.findOneAndUpdate(
+      { _id: req.params.id, status: "pending", ...notArchived },
+      {
+        $set: {
+          status: "looking",
+          lookingInto: {
+            registrationNumber: req.session.user.registration_number,
+            name: req.session.user.name,
+            role: req.session.user.role,
+            dateMarked: new Date()
+          }
+        }
+      },
+      { new: true }
+    );
     if (!complaint) {
-      return res.status(404).json({ message: "Complaint not found" });
+      return rejectTransition(res, req.params.id, "mark as looking into it");
     }
-
-    // Mark complaint as looking into it
-    complaint.status = "looking";
-    complaint.lookingInto = {
-      registrationNumber: req.session.user.registration_number,
-      name: req.session.user.name,
-      role: req.session.user.role,
-      dateMarked: new Date()
-    };
-
-    await complaint.save();
     res.json({ message: "Complaint marked as looking into it", complaint });
   } catch (error) {
     console.error("Error marking complaint as looking into it:", error);
@@ -771,25 +897,36 @@ app.patch("/complaints/:id/looking", async (req: Request, res: Response) => {
   }
 });
 
-// Revert complaint from "looking into it" back to "pending" (Admin/Worker)
+// Revert complaint from "looking into it" back to "pending".
+// Workers can only drop complaints they claimed; admins can drop anyone's.
 app.patch("/complaints/:id/revert-pending", async (req: Request, res: Response) => {
   if (!req.session.user) {
     return res.status(401).json({ message: "Not logged in" });
   }
-  if (req.session.user.role !== "admin" && req.session.user.role !== "worker") {
+  const isAdmin = req.session.user.role === "admin";
+  if (!isAdmin && req.session.user.role !== "worker") {
     return res.status(403).json({ message: "Unauthorized: Admins and Workers only" });
   }
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(404).json({ message: "Complaint not found" });
+  }
   try {
-    const complaint = await Complaint.findById(req.params.id);
-    if (!complaint) {
-      return res.status(404).json({ message: "Complaint not found" });
+    const filter: Record<string, unknown> = { _id: req.params.id, status: "looking", ...notArchived };
+    if (!isAdmin) {
+      filter["lookingInto.registrationNumber"] = req.session.user.registration_number;
     }
-
-    // Revert complaint back to pending
-    complaint.status = "pending";
-    complaint.lookingInto = undefined;
-
-    await complaint.save();
+    const complaint = await Complaint.findOneAndUpdate(
+      filter,
+      { $set: { status: "pending" }, $unset: { lookingInto: "" } },
+      { new: true }
+    );
+    if (!complaint) {
+      const current = await Complaint.findById(req.params.id).select("status archived lookingInto");
+      if (current && !current.archived && current.status === "looking") {
+        return res.status(403).json({ message: "You can only revert complaints you are looking into" });
+      }
+      return rejectTransition(res, req.params.id, "revert to pending");
+    }
     res.json({ message: "Complaint reverted to pending", complaint });
   } catch (error) {
     console.error("Error reverting complaint to pending:", error);
@@ -797,73 +934,62 @@ app.patch("/complaints/:id/revert-pending", async (req: Request, res: Response) 
   }
 });
 
-// Resolve complaint (Admin or assigned Worker only)
+// Resolve complaint. Admins can resolve any open complaint;
+// workers only the ones they are currently looking into.
 app.patch("/complaints/:id/resolve", async (req: Request, res: Response) => {
   if (!req.session.user) {
     return res.status(401).json({ message: "Not logged in" });
   }
-
-  // Admins can resolve any complaint
   const isAdmin = req.session.user.role === "admin";
-
-  // Workers can only resolve complaints they're currently looking into
   const isWorker = req.session.user.role === "worker";
-
   if (!isAdmin && !isWorker) {
     return res.status(403).json({ message: "Unauthorized: Admins and assigned Workers only" });
+  }
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(404).json({ message: "Complaint not found" });
   }
 
   try {
     const { remark } = req.body;
-    const complaint = await Complaint.findById(req.params.id);
-    if (!complaint) {
-      return res.status(404).json({ message: "Complaint not found" });
+    if (remark !== undefined && remark !== null && typeof remark !== "string") {
+      return res.status(400).json({ message: "Invalid remark" });
     }
 
-    // If user is a worker, check if they're the one looking into this complaint
-    if (isWorker && !isAdmin) {
-      if (!complaint.lookingInto || complaint.lookingInto.registrationNumber !== req.session.user.registration_number) {
+    const filter: Record<string, unknown> = { _id: req.params.id, ...notArchived };
+    if (isAdmin) {
+      filter.status = { $in: OPEN_STATUSES };
+    } else {
+      filter.status = "looking";
+      filter["lookingInto.registrationNumber"] = req.session.user.registration_number;
+    }
+
+    const update: Record<string, unknown> = {
+      status: "resolved",
+      dateResolved: new Date(),
+      resolvedBy: {
+        registrationNumber: req.session.user.registration_number,
+        name: req.session.user.name
+      }
+    };
+    if (remark) update.resolvedRemark = remark;
+
+    // Atomic: a complaint can only be resolved once, so credit cannot be overwritten
+    const complaint = await Complaint.findOneAndUpdate(filter, { $set: update }, { new: true });
+    if (!complaint) {
+      const current = await Complaint.findById(req.params.id).select("status archived lookingInto");
+      if (isWorker && current && !current.archived && current.status === "pending") {
         return res.status(403).json({ message: "Unauthorized: You can only resolve complaints you're currently looking into" });
       }
+      return rejectTransition(res, req.params.id, "resolve");
     }
 
-    // Mark complaint resolved
-    complaint.status = "resolved";
-    complaint.dateResolved = new Date();
-    complaint.resolvedBy = {
-      registrationNumber: req.session.user.registration_number,
-      name: req.session.user.name
-    };
-    if (remark !== undefined) complaint.resolvedRemark = remark;
-
-    // Also attempt to clear the related object's broken status and complaintId
+    // Set the object back to working, unless it still has other open complaints
     try {
-      const objectNumber = complaint.objectNumber;
-      const [type, numStr] = objectNumber.split("-");
-      const number = parseInt(numStr);
-      const building = await Building.findOne({ buildingNumber: complaint.buildingNumber });
-      if (building) {
-        const floor = building.floors.find((f) => f.floorNumber === complaint.floorNumber);
-        if (floor) {
-          const room = floor.rooms.find((r) => r.roomNumber === complaint.roomNumber);
-          if (room && room.layout && room.layout.assets && Array.isArray(room.layout.assets[type as keyof typeof room.layout.assets])) {
-            const assets = room.layout.assets[type as keyof typeof room.layout.assets] as any[];
-            const asset = assets.find((a) => a.number === number);
-            if (asset) {
-              asset.status = "working";
-              if (asset.complaintId && asset.complaintId.toString() === complaint._id.toString()) {
-                delete asset.complaintId;
-              }
-              await building.save();
-            }
-          }
-        }
-      }
+      await syncRoomStatuses(complaint.buildingNumber, complaint.floorNumber, complaint.roomNumber);
     } catch (err) {
       console.error("Error updating object status while resolving complaint:", err);
     }
 
-    await complaint.save();
     res.json({ message: "Complaint resolved successfully", complaint });
   } catch (error) {
     console.error("Error resolving complaint:", error);
@@ -894,9 +1020,15 @@ app.post("/complaints/:id/like", async (req: Request, res: Response) => {
     return res.status(401).json({ message: "Not logged in" });
   }
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ message: "Complaint not found" });
+    }
     const complaint = await Complaint.findById(req.params.id);
     if (!complaint) {
       return res.status(404).json({ message: "Complaint not found" });
+    }
+    if (complaint.archived) {
+      return res.status(409).json({ message: "This complaint was archived because its location was deleted" });
     }
 
     // Check if user already liked this complaint

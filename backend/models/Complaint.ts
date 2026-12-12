@@ -34,6 +34,10 @@ export interface IComplaint extends mongoose.Document {
     dateLiked: Date;
     isActive: boolean;
   }>;
+  // Set when the block, floor, room or object the complaint belongs to is deleted.
+  // Archived complaints are kept so resolved work still counts in worker history.
+  archived: boolean;
+  archivedAt?: Date;
 }
 
 const complaintSchema = new mongoose.Schema({
@@ -69,7 +73,9 @@ const complaintSchema = new mongoose.Schema({
     },
     dateLiked: { type: Date, default: Date.now },
     isActive: { type: Boolean, default: true }
-  }]
+  }],
+  archived: { type: Boolean, default: false },
+  archivedAt: { type: Date }
 });
 
 export default mongoose.model<IComplaint>("Complaint", complaintSchema);
