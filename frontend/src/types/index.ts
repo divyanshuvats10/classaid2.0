@@ -20,14 +20,6 @@ export interface AssetObject {
   complaintId?: string;
 }
 
-export interface LayoutPosition {
-  row: number;
-  col: number;
-  objectNumber?: string;
-  width?: number;
-  height?: number;
-}
-
 export interface Assets {
   board: AssetObject[];
   projector: AssetObject[];
@@ -44,7 +36,6 @@ export interface Layout {
   gridRows: number;
   gridCols: number;
   assets?: Assets;
-  positions?: LayoutPosition[];  // Keep for backwards compatibility
 }
 
 export interface Room {
