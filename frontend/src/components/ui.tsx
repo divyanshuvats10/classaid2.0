@@ -268,13 +268,13 @@ export const InboxIcon = (p: IconProps) => <Svg {...p}><path d="M22 12h-6l-2 3h-
 export const EditIcon = (p: IconProps) => <Svg {...p}><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z" /></Svg>;
 export const TrashIcon = (p: IconProps) => <Svg {...p}><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" /></Svg>;
 export const CheckIcon = (p: IconProps) => <Svg {...p}><path d="M20 6 9 17l-5-5" /></Svg>;
-// Logo: a tiny floor plan (walls, a door swing) with one item flagged in orange
+// Logo: a tiny floor plan (walls, a door swing) with one item flagged in teal
 export const LogoMark = ({ className = "h-8 w-8" }: IconProps) => (
   <span className={`inline-flex flex-none items-center justify-center rounded-md bg-ink ${className}`}>
     <svg viewBox="0 0 24 24" className="h-[68%] w-[68%]" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M9.5 20H4V4h16v16h-4.5M4 11.5h6.5" stroke="#f5f5f4" strokeWidth={1.8} />
       <path d="M15.5 20v-6M15.5 14a6 6 0 0 0-6 6" stroke="#a8a29e" strokeWidth={1.2} />
-      <circle cx="15.5" cy="8.5" r="2.3" fill="#f76516" />
+      <circle cx="15.5" cy="8.5" r="2.3" fill="#36b8ad" />
     </svg>
   </span>
 );

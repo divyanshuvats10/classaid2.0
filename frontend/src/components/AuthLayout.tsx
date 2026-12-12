@@ -25,15 +25,15 @@ const RoomSketch = () => {
       ))}
       {/* fans: one fine, one flagged */}
       <circle cx="120" cy="191" r="10" stroke="#78716c" strokeWidth="1.2" strokeDasharray="2 3" />
-      <circle cx="198" cy="141" r="10" stroke="#f76516" strokeWidth="2" />
-      <circle cx="198" cy="141" r="16" stroke="#f76516" strokeOpacity="0.35" strokeWidth="1">
+      <circle cx="198" cy="141" r="10" stroke="#36b8ad" strokeWidth="2" />
+      <circle cx="198" cy="141" r="16" stroke="#36b8ad" strokeOpacity="0.35" strokeWidth="1">
         <animate attributeName="r" values="12;20;12" dur="2.4s" repeatCount="indefinite" />
         <animate attributeName="stroke-opacity" values="0.5;0;0.5" dur="2.4s" repeatCount="indefinite" />
       </circle>
       {/* callout */}
-      <path d="M198 131V85h52" stroke="#f76516" strokeWidth="1.2" />
+      <path d="M198 131V85h52" stroke="#36b8ad" strokeWidth="1.2" />
       <g transform="translate(250 70)">
-        <rect width="116" height="32" rx="3" fill="#f76516" />
+        <rect width="116" height="32" rx="3" fill="#36b8ad" />
         <text x="8" y="14" fill="#1c1917" fontSize="9" fontWeight="700" fontFamily="JetBrains Mono Variable, monospace">
           #3F2A · FAN 2
         </text>

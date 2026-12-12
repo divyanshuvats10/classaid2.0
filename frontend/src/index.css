@@ -5,7 +5,7 @@
  *
  * The app is about floor plans and repair tickets, so the look borrows from them:
  *  - warm paper background with a faint drafting grid
- *  - ink-black primary actions; safety orange only for brand and "you are here"
+ *  - ink-black primary actions; blueprint teal only for brand and "you are here"
  *  - monospace for things you would read off a door or a ticket (B-36, R 204, #3F2A)
  *  - status colours stay separate from the brand: amber = pending,
  *    sky = in progress, emerald = fixed, rose = needs repair / danger
@@ -17,17 +17,17 @@
   --font-display: "Bricolage Grotesque Variable", "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Safety orange */
-  --color-brand-50: #fff6ed;
-  --color-brand-100: #ffead5;
-  --color-brand-200: #fed1aa;
-  --color-brand-300: #fdb074;
-  --color-brand-400: #fb833c;
-  --color-brand-500: #f76516;
-  --color-brand-600: #d9480b;
-  --color-brand-700: #b3370c;
-  --color-brand-800: #8f2e12;
-  --color-brand-900: #742812;
+  /* Blueprint teal */
+  --color-brand-50: #effcfa;
+  --color-brand-100: #d2f5f0;
+  --color-brand-200: #a6e9e0;
+  --color-brand-300: #6dd4c9;
+  --color-brand-400: #36b8ad;
+  --color-brand-500: #189c93;
+  --color-brand-600: #117e78;
+  --color-brand-700: #126561;
+  --color-brand-800: #13514e;
+  --color-brand-900: #144442;
 
   /* Paper and ink */
   --color-paper: #f6f4ef;
@@ -215,7 +215,7 @@
     @apply border-brand-500 text-stone-900;
   }
 
-  /* Top navigation: the current page gets an orange underline, like a highlighter */
+  /* Top navigation: the current page gets a teal underline, like a highlighter */
   .nav-link {
     @apply relative rounded-md px-3 py-2 text-sm font-medium text-stone-600 transition hover:text-stone-900;
   }
