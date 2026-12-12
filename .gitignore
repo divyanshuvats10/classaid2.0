@@ -43,3 +43,7 @@ out/
 build/
 dist/
 
+
+# Local seed data (contains passwords)
+users.xlsx
+*.xlsx

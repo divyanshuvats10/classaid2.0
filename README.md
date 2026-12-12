@@ -1,8 +1,38 @@
-# ClassAid - College Room Management System
+# ClassAid — College Room Management System
+
+**🔗 Live demo:** _not deployed yet_ · **Deployment versions:** [Kubernetes (Minikube)](https://github.com/divyanshuvats10/ClassAid_Kubernetes) · [Jenkins CI](https://github.com/divyanshuvats10/ClassAid_jenkins)
+
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white) ![React](https://img.shields.io/badge/React_19-20232A?logo=react) ![Express](https://img.shields.io/badge/Express_5-000000?logo=express) ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white) ![Tailwind](https://img.shields.io/badge/Tailwind_4-06B6D4?logo=tailwindcss&logoColor=white)
+
+![ClassAid home page](docs/screenshot.png)
+
+### Highlights
+
+- **31 REST endpoints** in a TypeScript Express 5 API, covering a Block → Floor → Room → Object hierarchy and complaints on each object.
+- **Role-based access** for Admin, Worker and Student, using server-side sessions and bcrypt-hashed passwords.
+- **Drag-and-drop room layout editor** that places each object where it sits in the real room, so a complaint points to the exact desk or fan.
+- **Complaint history per object and per worker**, with filters.
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    S[Student] --> F
+    W[Worker] --> F
+    A[Admin] --> F
+    F[React 19 + TypeScript<br/>Vite, Tailwind] -->|REST, session cookie| API[Express 5 API<br/>TypeScript]
+    API -->|express-session + bcrypt| AUTH{Role check<br/>Admin / Worker / Student}
+    AUTH --> DB[(MongoDB<br/>Buildings, Complaints,<br/>Users, Layout templates)]
+```
+
+```
+Block ──▶ Floor ──▶ Room ──▶ Object ──▶ Complaints (status + history)
+```
+
 
 A full-stack web application for managing college buildings, rooms, and equipment complaints. The system tracks infrastructure issues and supports students, workers, and admins with role-based access control.
 
-## Architecture & Technology Stack
+## Technology Stack
 
 ### Frontend
 - **React 19** with Vite and TypeScript
