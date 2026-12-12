@@ -11,6 +11,8 @@ import LayoutTemplate from "./models/LayoutTemplate";
 import BlockTemplate from "./models/BlockTemplate";
 import { copyFloors, summarizeFloors } from "./utils/blockTemplates";
 import { getDefaultLayout1 } from "./utils/layouts";
+import { TRADES, assetTypeOf, tradeFor } from "./utils/trades";
+import { ASSET_TYPES, AssetType, OPEN_STATUSES, notArchived, reconcileRoomAssets, syncRoomStatuses } from "./utils/roomStatus";
 
 dotenv.config();
 
@@ -57,16 +59,9 @@ declare module "express-session" {
 }
 
 const PUBLIC_ROLES = ["student", "teacher"];
-const OPEN_STATUSES = ["pending", "looking"];
-const ASSET_TYPES = ["board", "projector", "ac", "fan", "table", "chair", "tablechair", "door"] as const;
-type AssetType = (typeof ASSET_TYPES)[number];
-
 const emptyAssets = () => ({
   board: [], projector: [], ac: [], fan: [], table: [], chair: [], tablechair: [], door: []
 });
-
-// Matches complaints that have not been archived (older documents have no `archived` field).
-const notArchived = { archived: { $ne: true } };
 
 // Keep complaints when their location is deleted, so resolved work stays in
 // worker history; archived complaints are hidden from the active lists.
@@ -77,48 +72,6 @@ async function archiveComplaints(filter: Record<string, unknown>) {
   );
 }
 
-// Make each object's status agree with its open complaints: an object with an
-// open complaint is "broken" and linked to the oldest one; an object whose
-// linked complaints are all closed goes back to "working". Objects with no
-// complaint link keep whatever status the admin gave them.
-async function reconcileRoomAssets(buildingNumber: string, floorNumber: string, roomNumber: string, assets: any) {
-  if (!assets) return;
-  const open = await Complaint.find({
-    buildingNumber,
-    floorNumber,
-    roomNumber,
-    status: { $in: OPEN_STATUSES },
-    ...notArchived
-  })
-    .sort({ dateLogged: 1 })
-    .select("_id objectNumber");
-  const openByObject = new Map<string, mongoose.Types.ObjectId>();
-  for (const c of open) {
-    if (!openByObject.has(c.objectNumber)) openByObject.set(c.objectNumber, c._id as mongoose.Types.ObjectId);
-  }
-  for (const type of ASSET_TYPES) {
-    for (const asset of assets[type] || []) {
-      const complaintId = openByObject.get(`${type}-${asset.number}`);
-      if (complaintId) {
-        asset.status = "broken";
-        asset.complaintId = complaintId;
-      } else if (asset.complaintId) {
-        asset.status = "working";
-        asset.complaintId = undefined;
-      }
-    }
-  }
-}
-
-// Load a room, reconcile its object statuses with open complaints, and save.
-async function syncRoomStatuses(buildingNumber: string, floorNumber: string, roomNumber: string) {
-  const building = await Building.findOne({ buildingNumber });
-  const room = building?.floors.find((f) => f.floorNumber === floorNumber)?.rooms.find((r) => r.roomNumber === roomNumber);
-  if (!building || !room?.layout?.assets) return;
-  await reconcileRoomAssets(buildingNumber, floorNumber, roomNumber, room.layout.assets);
-  building.markModified("floors");
-  await building.save();
-}
 
 // Register Route
 app.post("/register", async (req: Request, res: Response) => {
@@ -1152,6 +1105,123 @@ app.post("/complaints/:id/like", async (req: Request, res: Response) => {
   } catch (error) {
     console.error("Error updating like status:", error);
     res.status(500).json({ message: "Error updating like status" });
+  }
+});
+
+// Worker performance for the admin Performance page.
+// ?days=30 (default), 7, 90, or 0 for all time. Times are in hours.
+app.get("/admin/performance", async (req: Request, res: Response) => {
+  if (!req.session.user || req.session.user.role !== "admin") {
+    return res.status(403).json({ message: "Unauthorized: Admins only" });
+  }
+  const days = req.query.days === undefined ? 30 : Number(req.query.days);
+  if (!Number.isFinite(days) || days < 0 || days > 3650) {
+    return res.status(400).json({ message: "Invalid days" });
+  }
+  try {
+    const now = Date.now();
+    const since = days > 0 ? new Date(now - days * 24 * 3600 * 1000) : new Date(0);
+    const hours = (a: Date | number, b: Date | number) => (new Date(b).getTime() - new Date(a).getTime()) / 3600000;
+    const median = (xs: number[]) => {
+      if (xs.length === 0) return null;
+      const s = [...xs].sort((a, b) => a - b);
+      const m = Math.floor(s.length / 2);
+      return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+    };
+
+    const [staff, allResolved, open, reported] = await Promise.all([
+      User.find({ role: { $in: ["worker", "admin"] } }).select("registration_number name role subrole").lean(),
+      // Resolved work counts even if its room was deleted later
+      Complaint.find({ status: "resolved", dateResolved: { $exists: true } })
+        .select("objectNumber dateLogged dateResolved lookingInto resolvedBy")
+        .lean(),
+      Complaint.find({ status: { $in: OPEN_STATUSES }, ...notArchived }).select("objectNumber status dateLogged lookingInto").lean(),
+      Complaint.countDocuments({ dateLogged: { $gte: since } })
+    ]);
+
+    // Typical fix time per object type, over all history, so a projector job
+    // and a chair job can be compared fairly ("pace")
+    const fixHoursByType = new Map<string, number[]>();
+    for (const c of allResolved) {
+      if (!c.lookingInto?.dateMarked) continue;
+      const t = assetTypeOf(c.objectNumber);
+      if (!fixHoursByType.has(t)) fixHoursByType.set(t, []);
+      fixHoursByType.get(t)!.push(hours(c.lookingInto.dateMarked, c.dateResolved!));
+    }
+    const typicalFix = new Map([...fixHoursByType].map(([t, xs]) => [t, median(xs)!]));
+
+    const resolved = allResolved.filter((c) => c.dateResolved! >= since);
+
+    const workers = staff
+      .map((u) => {
+        const mine = resolved.filter((c) => c.resolvedBy?.registrationNumber === u.registration_number);
+        const timed = mine.filter((c) => c.lookingInto?.dateMarked);
+        const fixHours = timed.map((c) => hours(c.lookingInto!.dateMarked!, c.dateResolved!));
+        const paceRatios = timed
+          .map((c) => {
+            const typical = typicalFix.get(assetTypeOf(c.objectNumber));
+            return typical ? hours(c.lookingInto!.dateMarked!, c.dateResolved!) / typical : null;
+          })
+          .filter((x): x is number => x !== null && Number.isFinite(x));
+        const onTrade = u.subrole ? mine.filter((c) => tradeFor(c.objectNumber) === u.subrole).length : null;
+        const inProgress = open.filter((c) => c.status === "looking" && c.lookingInto?.registrationNumber === u.registration_number);
+        const oldestStart = inProgress.reduce<Date | null>(
+          (min, c) => (c.lookingInto?.dateMarked && (!min || c.lookingInto.dateMarked < min) ? c.lookingInto.dateMarked : min),
+          null
+        );
+        return {
+          registration_number: u.registration_number,
+          name: u.name,
+          role: u.role,
+          subrole: u.subrole ?? null,
+          fixed: mine.length,
+          onTradeShare: onTrade !== null && mine.length > 0 ? onTrade / mine.length : null,
+          medianPickupHours: median(timed.map((c) => hours(c.dateLogged, c.lookingInto!.dateMarked!))),
+          medianFixHours: median(fixHours),
+          // Below 1 = faster than typical for the jobs they did; only shown with enough jobs
+          pace: paceRatios.length >= 3 ? median(paceRatios) : null,
+          inProgress: inProgress.length,
+          oldestInProgressHours: oldestStart ? hours(oldestStart, now) : null,
+          lastFixedAt: mine.reduce<Date | null>((max, c) => (!max || c.dateResolved! > max ? c.dateResolved! : max), null)
+        };
+      })
+      // Admins only appear if they did repair work
+      .filter((w) => w.role === "worker" || w.fixed > 0 || w.inProgress > 0)
+      .sort((a, b) => b.fixed - a.fixed || a.name.localeCompare(b.name));
+
+    const tradeRows = [...TRADES, null].map((trade) => {
+      const mineOpen = open.filter((c) => tradeFor(c.objectNumber) === trade);
+      const pending = mineOpen.filter((c) => c.status === "pending");
+      const oldest = pending.reduce<Date | null>((min, c) => (!min || c.dateLogged < min ? c.dateLogged : min), null);
+      return {
+        trade,
+        workers: trade ? staff.filter((u) => u.role === "worker" && u.subrole === trade).length : 0,
+        pending: pending.length,
+        inProgress: mineOpen.length - pending.length,
+        oldestPendingHours: oldest ? hours(oldest, now) : null,
+        fixed: resolved.filter((c) => tradeFor(c.objectNumber) === trade).length
+      };
+    }).filter((t) => t.trade !== null || t.pending + t.inProgress + t.fixed > 0);
+
+    const pending = open.filter((c) => c.status === "pending");
+    const oldestPending = pending.reduce<Date | null>((min, c) => (!min || c.dateLogged < min ? c.dateLogged : min), null);
+    res.json({
+      days: days || null,
+      summary: {
+        reported,
+        fixed: resolved.length,
+        pending: pending.length,
+        inProgress: open.length - pending.length,
+        medianHoursToFix: median(resolved.map((c) => hours(c.dateLogged, c.dateResolved!))),
+        medianHoursToPickup: median(resolved.filter((c) => c.lookingInto?.dateMarked).map((c) => hours(c.dateLogged, c.lookingInto!.dateMarked!))),
+        oldestPendingHours: oldestPending ? hours(oldestPending, now) : null
+      },
+      trades: tradeRows,
+      workers
+    });
+  } catch (error) {
+    console.error("Error computing performance:", error);
+    res.status(500).json({ message: "Error computing performance" });
   }
 });
 

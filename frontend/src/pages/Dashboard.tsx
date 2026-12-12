@@ -15,6 +15,21 @@ import {
 import api from "../api/axios";
 import { User, Complaint } from "../types";
 
+const PAGE_SIZE = 24;
+
+// "Showing 24 of 241 · Show more"
+const ShowMore = ({ shown, total, onMore }: { shown: number; total: number; onMore: () => void }) =>
+  total > shown ? (
+    <div className="mt-6 flex flex-col items-center gap-2">
+      <p className="font-mono text-xs text-stone-500">
+        Showing {shown} of {total}
+      </p>
+      <button className="btn-secondary" onClick={onMore}>
+        Show {Math.min(PAGE_SIZE, total - shown)} more
+      </button>
+    </div>
+  ) : null;
+
 // "Good morning" etc. by the local clock
 const greeting = () => {
   const h = new Date().getHours();
@@ -33,6 +48,11 @@ const Dashboard = () => {
   const [historyFilter, setHistoryFilter] = useState<"today" | "week" | "month" | "all" | "custom">("all");
   const [customStartDate, setCustomStartDate] = useState("");
   const [customEndDate, setCustomEndDate] = useState("");
+  // Long lists render a page at a time; any filter change starts again at the top
+  const [shown, setShown] = useState(PAGE_SIZE);
+  useEffect(() => {
+    setShown(PAGE_SIZE);
+  }, [filter, blockFilter, floorFilter, roomFilter, activeTab, historyFilter, customStartDate, customEndDate]);
 
   const navigate = useNavigate();
 
@@ -63,7 +83,7 @@ const Dashboard = () => {
   const getSubroleAssets = (subrole: string): string[] => {
     switch (subrole) {
       case "carpenter":
-        return ["board", "table", "chair", "tablechair"];
+        return ["board", "table", "chair", "tablechair", "door"];
       case "electrician":
         return ["projector", "fan"];
       case "ac_technician":
@@ -512,8 +532,9 @@ const Dashboard = () => {
                       : filter === "all" && "Wobbly fan? Dead projector? Open the room from Blocks and tap the thing that's broken."}
                 </EmptyState>
               ) : (
+                <>
                 <div className="grid-construct">
-                  {displayComplaints.map((complaint) => (
+                  {displayComplaints.slice(0, shown).map((complaint) => (
                     <ComplaintCard
                       key={complaint._id}
                       complaint={complaint}
@@ -524,6 +545,8 @@ const Dashboard = () => {
                     />
                   ))}
                 </div>
+                <ShowMore shown={shown} total={displayComplaints.length} onMore={() => setShown((n) => n + PAGE_SIZE)} />
+                </>
               )}
             </section>
           </div>
@@ -569,8 +592,9 @@ const Dashboard = () => {
             {historyComplaints.length === 0 ? (
               <EmptyState title="Nothing closed in this period">Pick a longer stretch of time above.</EmptyState>
             ) : (
+              <>
               <div className="grid-construct">
-                {historyComplaints.map((complaint) => (
+                {historyComplaints.slice(0, shown).map((complaint) => (
                   <ComplaintCard
                     key={complaint._id}
                     complaint={complaint}
@@ -580,6 +604,8 @@ const Dashboard = () => {
                   />
                 ))}
               </div>
+              <ShowMore shown={shown} total={historyComplaints.length} onMore={() => setShown((n) => n + PAGE_SIZE)} />
+              </>
             )}
           </section>
         )}

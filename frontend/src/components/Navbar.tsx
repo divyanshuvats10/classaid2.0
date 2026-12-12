@@ -41,7 +41,12 @@ const Navbar = () => {
   const links = [
     { to: "/dashboard", label: "Dashboard" },
     { to: "/buildings", label: "Blocks" },
-    ...(user?.role === "admin" ? [{ to: "/admin/users", label: "Users" }] : []),
+    ...(user?.role === "admin"
+      ? [
+          { to: "/admin/users", label: "Users" },
+          { to: "/admin/performance", label: "Performance" },
+        ]
+      : []),
   ];
 
   const linkClass = ({ isActive }: { isActive: boolean }) => `nav-link ${isActive ? "active" : ""}`;

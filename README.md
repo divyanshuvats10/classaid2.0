@@ -60,6 +60,7 @@ SESSION_SECRET=your-secret-key-change-this-in-production
 ```bash
 npm run seed:admin
 npm run seed:blocks
+npm run seed:demo   # optional: demo people and complaints
 ```
 
 5. Start the backend server:
@@ -96,6 +97,7 @@ Seed scripts live in `backend/scripts/` and run from the `backend` directory. Th
 |---|---|---|
 | `npm run seed:admin` | Creates an admin account | Yes: does nothing if the account exists |
 | `npm run seed:blocks` | Creates the block types and blocks 1–60 | Yes: only adds what is missing |
+| `npm run seed:demo` | Creates demo students, teachers and workers, and about 100 days of complaints | Yes: adds complaints only if there are none yet; `-- --reset` regenerates them, `-- --remove` deletes all demo data |
 | `npm run seed:layout` | Saves Room 101's layout as the `layout1` room template | Overwrites the `layout1` room template |
 
 ### First admin (`seed:admin`)
@@ -166,6 +168,39 @@ The script checks the file before touching the database. It stops with an error 
 - **Floors page → Save as Type** saves the current block, with all its floors, rooms and layouts, as a new type. To use a real layout: set up one block, save it as a type, then create the matching blocks from it.
 
 Saving a type never copies complaints or broken status: every object in a type is "working".
+
+### Demo people and complaints (`seed:demo`)
+
+Run it after `seed:blocks`: complaints are placed on real objects in real rooms.
+
+```bash
+npm run seed:demo
+```
+
+It creates 62 accounts, all with the password `pass123` (override with `DEMO_PASSWORD`):
+
+| Who | Registration numbers | Notes |
+|---|---|---|
+| 40 students | `1RN21CS101`, `1RN22IS102`, … | Year and branch vary |
+| 10 teachers | `FAC101` – `FAC110` | |
+| 4 electricians | `W101` – `W104` | Fix fans and projectors |
+| 4 carpenters | `W201` – `W204` | Fix boards, tables, chairs, benches and doors |
+| 3 AC technicians | `W301` – `W303` | Fix ACs |
+| 1 general worker | `W401` | No trade |
+
+Then it generates 280 complaints spread over the last 100 days. Older complaints are mostly fixed, and recent ones are mostly still waiting or in progress. Each complaint has a reporter, "Me too" votes, who started it and when, and who fixed it with a note. Workers differ on purpose: some are quick to start and quick to finish, and a couple are slow and leave tickets hanging. That makes the admin **Performance** page worth reading. Objects with open complaints are marked broken on the room maps.
+
+The run is reproducible: it builds the same data each time. Existing users are never changed. Demo complaints are recognised by their demo reporter, so `--reset` deletes and regenerates only those and leaves real complaints alone:
+
+```bash
+npm run seed:demo -- --reset
+```
+
+To remove the demo data completely, run the command below. It deletes the demo complaints and demo accounts, and clears the broken marks they left on room maps:
+
+```bash
+npm run seed:demo -- --remove
+```
 
 ### Room layout template (`seed:layout`)
 
@@ -246,6 +281,10 @@ ClassAid/
 - `GET /buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/objects/:objectNumber/complaints` - Get complaints for object
 - `POST /complaints` - Submit complaint
 - `PATCH /complaints/:id/resolve` - Resolve complaint (admin/worker only)
+
+### Admin
+- `GET /users` - List users (admin only)
+- `GET /admin/performance?days=30` - Worker performance and backlog by trade; `days` is 7, 30, 90 or 0 for all time (admin only)
 
 ## Usage
 
