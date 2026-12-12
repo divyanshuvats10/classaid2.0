@@ -39,6 +39,8 @@ const floorSchema = new mongoose.Schema({
 const buildingSchema = new mongoose.Schema({
   buildingNumber: { type: String, required: true, unique: true },
   buildingName: { type: String, required: false },
+  // Name of the block type this block was copied from (information only; not a live link)
+  blockType: { type: String, required: false },
   floors: [floorSchema]
 });
 
@@ -79,6 +81,7 @@ export interface IFloor {
 export interface IBuilding extends mongoose.Document {
   buildingNumber: string;
   buildingName?: string;
+  blockType?: string;
   floors: IFloor[];
 }
 

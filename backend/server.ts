@@ -8,6 +8,8 @@ import User from "./models/User";
 import Building from "./models/Building";
 import Complaint from "./models/Complaint";
 import LayoutTemplate from "./models/LayoutTemplate";
+import BlockTemplate from "./models/BlockTemplate";
+import { copyFloors, summarizeFloors } from "./utils/blockTemplates";
 import { getDefaultLayout1 } from "./utils/layouts";
 
 dotenv.config();
@@ -216,12 +218,30 @@ app.post("/buildings", async (req: Request, res: Response) => {
   if (!req.session.user || req.session.user.role !== "admin") {
     return res.status(403).json({ message: "Unauthorized: Admins only" });
   }
-  const { buildingNumber, buildingName } = req.body;
+  const { buildingNumber, buildingName, blockTemplateName } = req.body;
   if (!buildingNumber) {
     return res.status(400).json({ message: "Block number is required" });
   }
+  if (blockTemplateName !== undefined && blockTemplateName !== "" && typeof blockTemplateName !== "string") {
+    return res.status(400).json({ message: "Invalid block type" });
+  }
   try {
-    const newBuilding = new Building({ buildingNumber, buildingName: buildingName || undefined, floors: [] });
+    // Optionally start from a block type: its floors, rooms and layouts are copied,
+    // so this block can then be changed without affecting the type or other blocks
+    let floors: any[] = [];
+    if (blockTemplateName) {
+      const tpl = await BlockTemplate.findOne({ templateName: blockTemplateName }).lean();
+      if (!tpl) {
+        return res.status(400).json({ message: "Block type not found" });
+      }
+      floors = copyFloors(tpl.floors);
+    }
+    const newBuilding = new Building({
+      buildingNumber: String(buildingNumber),
+      buildingName: buildingName || undefined,
+      blockType: blockTemplateName || undefined,
+      floors
+    });
     await newBuilding.save();
     res.status(201).json({ message: "Block added successfully", building: newBuilding });
   } catch (error: any) {
@@ -236,8 +256,9 @@ app.post("/buildings", async (req: Request, res: Response) => {
 // Get all buildings
 app.get("/buildings", async (req: Request, res: Response) => {
   try {
-    // include floors so frontend can show floor counts without extra requests
-    const buildings = await Building.find().select("buildingNumber buildingName floors");
+    // Only floor numbers: the frontend shows floor counts, and full room layouts
+    // for every block would make this response several MB
+    const buildings = await Building.find().select("buildingNumber buildingName blockType floors.floorNumber");
     res.json(buildings);
   } catch (error) {
     console.error("Error fetching buildings:", error);
@@ -381,6 +402,79 @@ app.post("/layout-templates", async (req: Request, res: Response) => {
   } catch (error) {
     console.error("Error creating layout template:", error);
     res.status(500).json({ message: "Error creating layout template" });
+  }
+});
+
+// List block types with their shape (floors and rooms per floor) (Admins only)
+app.get("/block-templates", async (req: Request, res: Response) => {
+  if (!req.session.user || req.session.user.role !== "admin") {
+    return res.status(403).json({ message: "Unauthorized: Admins only" });
+  }
+  try {
+    const templates = await BlockTemplate.find().sort({ templateName: 1 }).lean();
+    res.json(
+      templates.map((t: any) => ({
+        templateName: t.templateName,
+        description: t.description,
+        floors: summarizeFloors(t.floors)
+      }))
+    );
+  } catch (error) {
+    console.error("Error fetching block types:", error);
+    res.status(500).json({ message: "Error fetching block types" });
+  }
+});
+
+// Save an existing block as a new block type (Admins only), so other blocks
+// with the same architecture can be created from it
+app.post("/buildings/:buildingNumber/save-as-type", async (req: Request, res: Response) => {
+  if (!req.session.user || req.session.user.role !== "admin") {
+    return res.status(403).json({ message: "Unauthorized: Admins only" });
+  }
+  const { templateName, description } = req.body;
+  if (!templateName || typeof templateName !== "string" || !templateName.trim()) {
+    return res.status(400).json({ message: "Type name is required" });
+  }
+  if (description !== undefined && typeof description !== "string") {
+    return res.status(400).json({ message: "Invalid description" });
+  }
+  try {
+    const building = await Building.findOne({ buildingNumber: req.params.buildingNumber }).lean();
+    if (!building) {
+      return res.status(404).json({ message: "Block not found" });
+    }
+    if (await BlockTemplate.exists({ templateName: templateName.trim() })) {
+      return res.status(400).json({ message: "A block type with this name already exists" });
+    }
+    const template = await new BlockTemplate({
+      templateName: templateName.trim(),
+      description: description || `Saved from block ${building.buildingNumber}`,
+      floors: copyFloors(building.floors)
+    }).save();
+    res.status(201).json({
+      message: "Block type saved",
+      template: { templateName: template.templateName, description: template.description, floors: summarizeFloors(template.floors) }
+    });
+  } catch (error) {
+    console.error("Error saving block type:", error);
+    res.status(500).json({ message: "Error saving block type" });
+  }
+});
+
+// Delete a block type (Admins only). Blocks created from it are copies, so they are unaffected.
+app.delete("/block-templates/:templateName", async (req: Request, res: Response) => {
+  if (!req.session.user || req.session.user.role !== "admin") {
+    return res.status(403).json({ message: "Unauthorized: Admins only" });
+  }
+  try {
+    const result = await BlockTemplate.deleteOne({ templateName: req.params.templateName });
+    if (result.deletedCount === 0) {
+      return res.status(404).json({ message: "Block type not found" });
+    }
+    res.json({ message: "Block type deleted" });
+  } catch (error) {
+    console.error("Error deleting block type:", error);
+    res.status(500).json({ message: "Error deleting block type" });
   }
 });
 

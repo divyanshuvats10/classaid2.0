@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import api from "../api/axios";
-import { Building, User } from "../types";
+import { Building, BlockTemplate, User } from "../types";
 
 const Buildings = () => {
   const [buildings, setBuildings] = useState<Building[]>([]);
   const [user, setUser] = useState<User | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
-  const [newBuilding, setNewBuilding] = useState({ buildingNumber: "", buildingName: "" });
+  const [newBuilding, setNewBuilding] = useState({ buildingNumber: "", buildingName: "", blockTemplateName: "" });
+  const [blockTemplates, setBlockTemplates] = useState<BlockTemplate[]>([]);
 
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -37,6 +38,10 @@ const Buildings = () => {
         setUser(userResponse.data.user);
         const buildingsResponse = await api.get("/buildings");
         setBuildings(buildingsResponse.data);
+        if (userResponse.data.user?.role === "admin") {
+          const templatesResponse = await api.get("/block-templates");
+          setBlockTemplates(templatesResponse.data);
+        }
       } catch (error) {
         console.error("Error fetching data:", error);
       }
@@ -49,10 +54,11 @@ const Buildings = () => {
     try {
       const payload = {
         buildingNumber: newBuilding.buildingNumber,
-        ...(newBuilding.buildingName && { buildingName: newBuilding.buildingName })
+        ...(newBuilding.buildingName && { buildingName: newBuilding.buildingName }),
+        ...(newBuilding.blockTemplateName && { blockTemplateName: newBuilding.blockTemplateName })
       };
       await api.post("/buildings", payload);
-      setNewBuilding({ buildingNumber: "", buildingName: "" });
+      setNewBuilding({ buildingNumber: "", buildingName: "", blockTemplateName: "" });
       setShowAddForm(false);
       const response = await api.get("/buildings");
       setBuildings(response.data);
@@ -147,6 +153,24 @@ const Buildings = () => {
                       className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-200"
                     />
                   </div>
+                  <div>
+                    <label className="block text-gray-700 font-semibold mb-2">Start From Type (Optional)</label>
+                    <select
+                      value={newBuilding.blockTemplateName}
+                      onChange={(e) => setNewBuilding({ ...newBuilding, blockTemplateName: e.target.value })}
+                      className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-200"
+                    >
+                      <option value="">Empty block</option>
+                      {blockTemplates.map((t) => (
+                        <option key={t.templateName} value={t.templateName}>
+                          {t.templateName} — {t.floors.length} floors, {t.floors.reduce((n, f) => n + f.roomCount, 0)} rooms
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-xs text-gray-500">
+                      Copies the type's floors, rooms and layouts. You can change the block afterwards without affecting the type.
+                    </p>
+                  </div>
                   <button type="submit" className="btn-primary w-full">
                     Add Block
                   </button>
@@ -168,8 +192,18 @@ const Buildings = () => {
                     className="card flex min-h-[200px] flex-col justify-between border-2 border-orange-200 bg-white/95 p-6 shadow-lg transition hover:-translate-y-1"
                   >
                     <div className="space-y-3">
-                      <div className="inline-flex items-center gap-2 rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-orange-700">
-                        Block
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="inline-flex items-center gap-2 rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-orange-700">
+                          Block
+                        </div>
+                        {building.blockType && (
+                          <div
+                            className="inline-flex items-center rounded-full bg-teal-100 px-3 py-1 text-xs font-semibold text-teal-700"
+                            title="The block type this block was created from"
+                          >
+                            {building.blockType}
+                          </div>
+                        )}
                       </div>
                       <div>
                         <h2 className="text-3xl font-black text-gray-900">{building.buildingNumber}</h2>

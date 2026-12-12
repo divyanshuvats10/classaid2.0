@@ -54,6 +54,19 @@ const Floors = () => {
     }
   };
 
+  // Save this block's floors, rooms and layouts as a block type, so blocks
+  // with the same architecture can be created from it on the Blocks page
+  const handleSaveAsType = async () => {
+    const templateName = window.prompt("Name for the new block type (e.g. type-11)");
+    if (!templateName?.trim()) return;
+    try {
+      await api.post(`/buildings/${buildingNumber}/save-as-type`, { templateName: templateName.trim() });
+      alert(`Saved block ${buildingNumber} as type "${templateName.trim()}"`);
+    } catch (error: any) {
+      alert(error.response?.data?.message || "Error saving block type");
+    }
+  };
+
   const handleDelete = async (floorNumber: string) => {
     if (!window.confirm("Are you sure you want to delete this floor?")) return;
     try {
@@ -76,9 +89,14 @@ const Floors = () => {
               <p className="mt-3 text-gray-600">Manage floors in Block {buildingNumber} with bold cards, search, and a crisp add-flow.</p>
             </div>
             {user?.role === "admin" && (
-              <button onClick={() => setShowAddForm(!showAddForm)} className="btn-primary">
-                {showAddForm ? "Cancel" : "Add Floor"}
-              </button>
+              <div className="flex flex-wrap gap-3">
+                <button onClick={handleSaveAsType} className="btn-outline">
+                  Save as Type
+                </button>
+                <button onClick={() => setShowAddForm(!showAddForm)} className="btn-primary">
+                  {showAddForm ? "Cancel" : "Add Floor"}
+                </button>
+              </div>
             )}
           </div>
         </div>

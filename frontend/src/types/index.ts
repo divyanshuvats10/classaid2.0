@@ -61,6 +61,7 @@ export interface Floor {
 export interface Building {
   buildingNumber: string;
   buildingName?: string;
+  blockType?: string; // type the block was copied from (information only)
   floors: Floor[];
 }
 
@@ -101,3 +102,10 @@ export interface Complaint {
   }>;
 }
 
+
+// A reusable block layout (floors, rooms, room layouts); blocks copy it when created
+export interface BlockTemplate {
+  templateName: string;
+  description?: string;
+  floors: { floorNumber: string; roomCount: number }[];
+}
