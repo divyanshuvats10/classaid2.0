@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import RoomLayoutView from "../components/RoomLayoutView";
-import { TYPE_COLORS, TYPE_DISPLAY_NAME } from "../utils/typeColors";
+import { TYPE_COLORS, TYPE_DISPLAY_NAME, needsRepair, objectLabel } from "../utils/typeColors";
+import { EditIcon, EmptyState, PageHeader, PlusIcon, XIcon } from "../components/ui";
 import api from "../api/axios";
 import { ObjectType, User, Layout } from "../types";
 
@@ -40,7 +41,7 @@ const RoomObjects = () => {
   }, [buildingNumber, floorNumber, roomNumber]);
 
   const handleDelete = async (objectNumber: string) => {
-    if (!window.confirm("Are you sure you want to delete this asset?")) return;
+    if (!window.confirm(`Delete ${objectLabel(objectNumber)}? Its complaints are archived.`)) return;
     try {
       // Parse objectNumber to get type and number
       const parts = objectNumber.split("-");
@@ -59,12 +60,6 @@ const RoomObjects = () => {
     }
   };
 
-  const getStatusColor = (status: string) => {
-    if (status === "working") return "bg-green-500";
-    if (status === "pending") return "bg-yellow-500";
-    if (status === "broken" || status === "faulty") return "bg-red-500";
-    return "bg-gray-500";
-  };
 
   // Group objects by type
   const grouped: Record<string, ObjectType[]> = {
@@ -83,134 +78,120 @@ const RoomObjects = () => {
     }
   });
 
-  const renderObjectCard = (obj: ObjectType) => (
-    <div
-      key={obj.objectNumber}
-      onClick={() => navigate(`/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${roomNumber}/objects/${obj.objectNumber}/complaints`)}
-      className="card complaint-card cursor-pointer hover:shadow-2xl transition"
-    >
-      <div className="flex justify-between items-start mb-2">
-        <div>
-          <h3 className="font-semibold text-gray-800 capitalize">{obj.type}</h3>
-          <p className="text-sm text-gray-600">{obj.objectNumber}</p>
-        </div>
-        {user?.role === "admin" && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              handleDelete(obj.objectNumber);
-            }}
-            className="text-red-500 hover:text-red-700 text-sm"
-          >
-            Delete
-          </button>
-        )}
-      </div>
-      <div className="flex items-center space-x-2 mb-3">
-        <span className={`px-2 py-1 rounded text-xs font-semibold text-white ${getStatusColor(obj.status || "working")}`}>
-          {(obj.status || "working").toUpperCase()}
-        </span>
-      </div>
-    </div>
-  );
+  const isAdmin = user?.role === "admin";
+  const roomPath = `/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${roomNumber}`;
+  const openObject = (objectNumber: string) => navigate(`${roomPath}/objects/${objectNumber}/complaints`);
+  const repairCount = objects.filter((o) => needsRepair(o.status)).length;
+  const presentTypes = Object.keys(TYPE_DISPLAY_NAME).filter((t) => grouped[t]?.length);
 
   return (
-    <div className="min-h-screen bg-[#fef7ed]">
+    <div className="min-h-screen">
       <Navbar />
-      <div className="container mx-auto px-4 py-8">
-        <div className="card mb-8 bg-[#fff4e5] border-0 shadow-2xl p-6">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <h1 className="text-4xl font-black text-orange-700">Room {roomNumber} - Assets</h1>
-              <p className="mt-3 text-gray-600">
-                Browse and manage assets in this room with interactive cards, layout overview, and admin controls.
-              </p>
-            </div>
-            {user?.role === "admin" && (
-              <button
-                onClick={() =>
-                  navigate(
-                    `/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${roomNumber}/layout-editor`
-                  )
-                }
-                className="btn-primary"
-              >
-                Edit Layout & Assets
+      <main className="page">
+        <PageHeader
+          breadcrumbs={[
+            { label: "Blocks", to: "/buildings" },
+            { label: `Block ${buildingNumber}`, to: `/buildings/${buildingNumber}/floors` },
+            { label: `Floor ${floorNumber}`, to: `/buildings/${buildingNumber}/floors/${floorNumber}/rooms` },
+            { label: `Room ${roomNumber}` },
+          ]}
+          title={`Room ${roomNumber}`}
+          subtitle="Click any item on the map or in the list to see its history or report a problem."
+          actions={
+            isAdmin && (
+              <button onClick={() => navigate(`${roomPath}/layout-editor`)} className="btn-secondary">
+                <EditIcon /> Edit layout
               </button>
-            )}
-          </div>
-        </div>
+            )
+          }
+        />
 
-        {/* Layout View */}
-        {layout && layout.layoutType !== "none" && (
-          <div className="card mb-8 p-6 border-2 border-orange-200 bg-white/95">
-            <h2 className="text-xl font-bold mb-4">Room Layout Overview</h2>
-
-            <div className="flex flex-col md:flex-row md:justify-between md:items-center mb-4">
-              <div className="flex flex-wrap gap-3 items-center">
-                {Object.keys(TYPE_DISPLAY_NAME).map((type) => (
-                  <div key={type} className="flex items-center space-x-2">
-                    <div className={`w-5 h-5 rounded ${TYPE_COLORS[type] || 'bg-gray-200'} border`} />
-                    <div className="text-sm text-gray-700 capitalize">{TYPE_DISPLAY_NAME[type]}</div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex items-center space-x-3 mt-2 md:mt-0">
-                <div className="flex items-center space-x-2">
-                  <div className="w-3 h-3 rounded-full bg-green-500" />
-                  <div className="text-sm text-gray-600">Working</div>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <div className="w-3 h-3 rounded-full bg-yellow-500" />
-                  <div className="text-sm text-gray-600">Pending</div>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <div className="w-3 h-3 rounded-full bg-red-500" />
-                  <div className="text-sm text-gray-600">Blocked</div>
-                </div>
-              </div>
-            </div>
-
-            <RoomLayoutView layout={layout} objects={objects} onAssetClick={(objectNumber) => navigate(`/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${roomNumber}/objects/${objectNumber}/complaints`)} />
-          </div>
-        )}
-
-        {/* Assets by Type */}
-        <div className="space-y-6">
-          {Object.entries(grouped)
-            .filter(([_, items]) => items.length > 0)
-            .map(([type, items]) => (
-              <div key={type} className="card p-6 border-2 border-orange-200 bg-white/95">
-                <h2 className="text-xl font-bold mb-4 capitalize">{type}s ({items.length})</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {items.map(renderObjectCard)}
-                </div>
-              </div>
-            ))}
-
-          {objects.length === 0 && (
-            <div className="card p-12 border-2 border-orange-200 bg-white/95 text-center">
-              <p className="text-gray-600 text-lg mb-4">No assets added yet.</p>
-              {user?.role === "admin" && (
-                <button
-                  onClick={() =>
-                    navigate(
-                      `/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${roomNumber}/layout-editor`
-                    )
-                  }
-                  className="btn-primary"
-                >
-                  Add Assets
-                </button>
-              )}
-            </div>
+        <div className="mb-6 flex flex-wrap gap-3">
+          <span className="badge badge-neutral">{objects.length} items</span>
+          {repairCount > 0 ? (
+            <span className="badge badge-danger">{repairCount} need{repairCount === 1 ? "s" : ""} repair</span>
+          ) : (
+            objects.length > 0 && <span className="badge badge-resolved">Everything working</span>
           )}
         </div>
-      </div>
+
+        {layout && layout.layoutType !== "none" && objects.length > 0 && (
+          <section className="card mb-8">
+            <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <h2 className="section-title">Room map</h2>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-stone-600">
+                {presentTypes.map((type) => (
+                  <span key={type} className="flex items-center gap-1.5">
+                    <span className={`h-3 w-3 rounded border ${TYPE_COLORS[type]}`} />
+                    {TYPE_DISPLAY_NAME[type]}
+                  </span>
+                ))}
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+                  Needs repair
+                </span>
+              </div>
+            </div>
+            <RoomLayoutView layout={layout} objects={objects} onAssetClick={openObject} />
+          </section>
+        )}
+
+        {objects.length === 0 ? (
+          <EmptyState title="No items in this room yet">
+            {isAdmin && (
+              <button onClick={() => navigate(`${roomPath}/layout-editor`)} className="btn-primary mt-3">
+                <PlusIcon /> Add items
+              </button>
+            )}
+          </EmptyState>
+        ) : (
+          <section>
+            <h2 className="section-title mb-4">All items</h2>
+            <div className="space-y-6">
+              {presentTypes.map((type) => (
+                <div key={type}>
+                  <p className="eyebrow mb-2">
+                    {TYPE_DISPLAY_NAME[type]} · {grouped[type].length}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                    {grouped[type].map((obj) => {
+                      const broken = needsRepair(obj.status);
+                      return (
+                        <div key={obj.objectNumber} className="group relative">
+                          <button
+                            onClick={() => openObject(obj.objectNumber)}
+                            className={`flex w-full items-center justify-between gap-2 rounded-md border bg-white px-3 py-2.5 text-left text-sm transition hover:border-stone-300 hover:shadow-sm ${
+                              broken ? "border-rose-200" : "border-stone-200"
+                            }`}
+                          >
+                            <span className="font-medium text-stone-800">{objectLabel(obj.objectNumber)}</span>
+                            <span
+                              className={`h-2 w-2 flex-none rounded-full ${broken ? "bg-rose-500" : "bg-emerald-500"}`}
+                              title={broken ? "Needs repair" : "Working"}
+                            />
+                          </button>
+                          {isAdmin && (
+                            <button
+                              onClick={() => handleDelete(obj.objectNumber)}
+                              className="absolute -top-2 -right-2 rounded-full border border-stone-200 bg-white p-1 text-stone-400 opacity-0 shadow-sm transition group-hover:opacity-100 hover:text-rose-600 focus:opacity-100"
+                              aria-label={`Delete ${objectLabel(obj.objectNumber)}`}
+                              title="Delete item"
+                            >
+                              <XIcon className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
     </div>
   );
 };
 
 export default RoomObjects;
-

@@ -97,7 +97,7 @@
 //   };
 
 //   const handleDelete = async (roomNumber: string) => {
-//     if (!window.confirm("Are you sure you want to delete this room?")) return;
+//     if (!window.confirm(`Delete room ${roomNumber}? Its complaints are archived.`)) return;
 //     try {
 //       await api.delete(`/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${roomNumber}`);
 //       const response = await api.get(`/buildings/${buildingNumber}/floors/${floorNumber}/rooms`);
@@ -126,7 +126,7 @@
 //           {user?.role === "admin" && (
 //             <button
 //               onClick={() => setShowAddForm(!showAddForm)}
-//               className="bg-purple-600 text-white px-6 py-2 rounded-lg hover:bg-purple-700 transition"
+//               className="bg-purple-600 text-white px-6 py-2 rounded-md hover:bg-purple-700 transition"
 //             >
 //               {showAddForm ? "Cancel" : "Add Room"}
 //             </button>
@@ -135,7 +135,7 @@
 
 //         <div className="flex">
 //           <aside className="w-64 mr-6 hidden md:block">
-//             <div className="bg-white rounded-lg shadow-lg p-4">
+//             <div className="bg-white rounded-md shadow-lg p-4">
 //               <h3 className="text-lg font-bold mb-3">Search Rooms</h3>
 //               <div className="relative">
 //                 <input
@@ -144,7 +144,7 @@
 //                   value={searchQuery}
 //                   onChange={(e) => setSearchQuery(e.target.value)}
 //                   placeholder="Search by room number"
-//                   className="w-full pl-3 pr-9 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+//                   className="w-full pl-3 pr-9 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
 //                 />
 //                 {searchQuery && (
 //                   <button
@@ -165,7 +165,7 @@
 
 //           <main className="flex-1">
 //             {showAddForm && user?.role === "admin" && (
-//               <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+//               <div className="bg-white rounded-md shadow-lg p-6 mb-6">
 //                 <h2 className="text-2xl font-bold mb-4">Add New Room</h2>
 //                 <form onSubmit={handleAddRoom} className="space-y-4">
 //                   <div>
@@ -174,7 +174,7 @@
 //                       type="text"
 //                       value={newRoomNumber}
 //                       onChange={(e) => setNewRoomNumber(e.target.value)}
-//                       className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+//                       className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
 //                       required
 //                     />
 //                   </div>
@@ -183,7 +183,7 @@
 //                     <select
 //                       value={selectedLayout}
 //                       onChange={(e) => setSelectedLayout(e.target.value)}
-//                       className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+//                       className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500"
 //                     >
 //                       {templates.length === 0 && <option value="none">No Layouts Defined</option>}
 //                       {templates.map((t) => (
@@ -192,7 +192,7 @@
 //                       <option value="none">No Layout (Empty)</option>
 //                     </select>
 //                   </div>
-//                   <button type="submit" className="bg-purple-600 text-white px-6 py-2 rounded-lg hover:bg-purple-700 transition">
+//                   <button type="submit" className="bg-purple-600 text-white px-6 py-2 rounded-md hover:bg-purple-700 transition">
 //                     Add Room
 //                   </button>
 //                 </form>
@@ -200,7 +200,7 @@
 //             )}
 
 //             {sortedAndFilteredRooms.length === 0 ? (
-//               <div className="bg-white rounded-lg shadow-lg p-8 text-center">
+//               <div className="bg-white rounded-md shadow-lg p-8 text-center">
 //                 <p className="text-gray-500">No rooms found</p>
 //               </div>
 //             ) : (
@@ -215,7 +215,7 @@
 //                     });
 //                   }
 //                   return (
-//                     <div key={room.roomNumber} className="bg-white rounded-lg shadow-lg p-6 hover:shadow-xl transition">
+//                     <div key={room.roomNumber} className="bg-white rounded-md shadow-lg p-6 hover:shadow-xl transition">
 //                       <div className="flex justify-between items-start mb-4">
 //                         <div>
 //                           <h2 className="text-2xl font-bold text-gray-800">Room {room.roomNumber}</h2>
@@ -239,7 +239,7 @@
 //                       </div>
 //                       <Link
 //                         to={`/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${room.roomNumber}/objects`}
-//                         className="block bg-gradient-to-r from-purple-600 to-blue-600 text-white text-center py-2 rounded-lg hover:from-purple-700 hover:to-blue-700 transition"
+//                         className="block bg-gradient-to-r from-purple-600 to-blue-600 text-white text-center py-2 rounded-md hover:from-purple-700 hover:to-blue-700 transition"
 //                       >
 //                         View Assets
 //                       </Link>
@@ -258,8 +258,9 @@
 // export default Rooms;
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import { EmptyState, PageHeader, PlusIcon, SearchIcon, TrashIcon, XIcon } from "../components/ui";
 import api from "../api/axios";
 import { Room, User, Complaint } from "../types";
 
@@ -276,7 +277,6 @@ const Rooms = () => {
   const [searchQuery, setSearchQuery] = useState("");
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const navigate = useNavigate();
 
   // Sorting + Filtering
   const sortedAndFilteredRooms = useMemo(() => {
@@ -379,7 +379,7 @@ const Rooms = () => {
   };
 
   const handleDelete = async (roomNumber: string) => {
-    if (!window.confirm("Are you sure you want to delete this room?")) return;
+    if (!window.confirm(`Delete room ${roomNumber}? Its complaints are archived.`)) return;
 
     try {
       await api.delete(
@@ -395,192 +395,119 @@ const Rooms = () => {
     }
   };
 
+  const isAdmin = user?.role === "admin";
+  const isStaff = isAdmin || user?.role === "worker";
+
   return (
-    <div className="min-h-screen bg-[#fef7ed]">
+    <div className="min-h-screen">
       <Navbar />
-
-      <div className="container mx-auto px-4 py-8">
-        {/* Header */}
-        <div className="card mb-8 bg-[#fff4e5] border-0 shadow-2xl p-6">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <button
-                onClick={() => navigate(`/buildings/${buildingNumber}/floors`)}
-                className="text-orange-600 hover:underline mb-2"
-              >
-                ← Back to Floors
+      <main className="page">
+        <PageHeader
+          breadcrumbs={[
+            { label: "Blocks", to: "/buildings" },
+            { label: `Block ${buildingNumber}`, to: `/buildings/${buildingNumber}/floors` },
+            { label: `Floor ${floorNumber}` },
+          ]}
+          title={`Floor ${floorNumber}`}
+          subtitle={`${rooms.length} room${rooms.length === 1 ? "" : "s"} in Block ${buildingNumber}. Open one to see its map and report what’s broken.`}
+          actions={
+            isAdmin && (
+              <button onClick={() => setShowAddForm(!showAddForm)} className={showAddForm ? "btn-secondary" : "btn-primary"}>
+                {showAddForm ? <><XIcon /> Cancel</> : <><PlusIcon /> Add room</>}
               </button>
+            )
+          }
+        />
 
-              <h1 className="text-4xl font-black text-orange-700">
-                Rooms
-              </h1>
-              <p className="mt-3 text-gray-600">
-                Manage rooms in Block {buildingNumber}, Floor {floorNumber}
-              </p>
+        {showAddForm && isAdmin && (
+          <form onSubmit={handleAddRoom} className="card mb-6 flex flex-wrap items-end gap-4 animate-fade-in-up">
+            <div className="field w-40">
+              <label htmlFor="r-number">Room number</label>
+              <input id="r-number" type="text" value={newRoomNumber} onChange={(e) => setNewRoomNumber(e.target.value)} required />
             </div>
+            <div className="field w-60">
+              <label htmlFor="r-layout">Layout</label>
+              <select id="r-layout" value={selectedLayout} onChange={(e) => setSelectedLayout(e.target.value)}>
+                {templates.map((t) => (
+                  <option key={t.templateName} value={t.templateName}>
+                    {t.templateName}
+                  </option>
+                ))}
+                <option value="none">Empty layout</option>
+              </select>
+            </div>
+            <button type="submit" className="btn-primary">Add room</button>
+          </form>
+        )}
 
-            {user?.role === "admin" && (
-              <button
-                onClick={() => setShowAddForm(!showAddForm)}
-                className="btn-primary"
-              >
-                {showAddForm ? "Cancel" : "Add Room"}
-              </button>
-            )}
+        {rooms.length > 8 && (
+          <div className="relative mb-6 max-w-sm">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-stone-400" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by room number"
+              className="pl-9"
+              aria-label="Search rooms"
+            />
           </div>
-        </div>
+        )}
 
-        <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
-          {/* Sidebar */}
-          <aside className="space-y-6">
-            {/* Search */}
-            <div className="card p-6 border-2 border-orange-200 bg-white/95">
-              <h3 className="text-xl font-bold text-orange-600 mb-4">
-                Search Rooms
-              </h3>
+        {sortedAndFilteredRooms.length === 0 ? (
+          <EmptyState title={searchQuery ? "No rooms match your search" : "No rooms yet"}>
+            {isAdmin && !searchQuery && "Use “Add room” to create the first one."}
+          </EmptyState>
+        ) : (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {sortedAndFilteredRooms.map((room) => {
+              const complaintCount = getComplaintCountForRoom(room.roomNumber);
+              let assetCount = 0;
+              if (room.layout?.assets) {
+                Object.values(room.layout.assets).forEach((assets: any) => {
+                  if (Array.isArray(assets)) assetCount += assets.length;
+                });
+              }
 
-              <div className="relative">
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search by room number"
-                  className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-200"
-                />
-
-                {searchQuery && (
-                  <button
-                    onClick={() => {
-                      setSearchQuery("");
-                      searchInputRef.current?.focus();
-                    }}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500"
+              return (
+                <div key={room.roomNumber} className="group relative">
+                  <Link
+                    to={`/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${room.roomNumber}/objects`}
+                    className="card card-interactive flex h-full flex-col gap-3 p-5"
                   >
-                    &times;
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Add Room Form */}
-            {showAddForm && user?.role === "admin" && (
-              <div className="card p-6 border-2 border-orange-200 bg-white/95">
-                <h2 className="text-xl font-bold mb-4">Add New Room</h2>
-
-                <form onSubmit={handleAddRoom} className="space-y-4">
-                  <div>
-                    <label className="block text-gray-700 font-semibold mb-2">
-                      Room Number
-                    </label>
-                    <input
-                      type="text"
-                      value={newRoomNumber}
-                      onChange={(e) => setNewRoomNumber(e.target.value)}
-                      className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-200"
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-gray-700 font-semibold mb-2">
-                      Layout
-                    </label>
-                    <select
-                      value={selectedLayout}
-                      onChange={(e) => setSelectedLayout(e.target.value)}
-                      className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-200"
-                    >
-                      {templates.length === 0 && (
-                        <option value="none">No Layouts Defined</option>
-                      )}
-                      {templates.map((t) => (
-                        <option key={t.templateName} value={t.templateName}>
-                          {t.templateName}
-                        </option>
-                      ))}
-                      <option value="none">No Layout (Empty)</option>
-                    </select>
-                  </div>
-
-                  <button type="submit" className="btn-primary w-full">
-                    Add Room
-                  </button>
-                </form>
-              </div>
-            )}
-          </aside>
-
-          {/* Main */}
-          <main className="space-y-6">
-            {sortedAndFilteredRooms.length === 0 ? (
-              <div className="card p-10 border-2 border-orange-200 bg-white/95 text-center">
-                <p className="text-gray-600">No rooms found</p>
-              </div>
-            ) : (
-              <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-                {sortedAndFilteredRooms.map((room) => {
-                  const complaintCount = getComplaintCountForRoom(room.roomNumber);
-
-                  let assetCount = 0;
-                  if (room.layout?.assets) {
-                    Object.values(room.layout.assets).forEach((assets: any) => {
-                      if (Array.isArray(assets)) assetCount += assets.length;
-                    });
-                  }
-
-                  return (
-                    <div
-                      key={room.roomNumber}
-                      className="card flex min-h-[200px] flex-col justify-between border-2 border-orange-200 bg-white/95 p-6 shadow-lg transition hover:-translate-y-1"
-                    >
-                      <div className="space-y-3">
-                        <span className="inline-flex rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-orange-700">
-                          Room
-                        </span>
-
-                        <h2 className="text-3xl font-black text-gray-900">
-                          {room.roomNumber}
-                        </h2>
-
-                        {(user?.role === "admin" ||
-                          user?.role === "worker") && (
-                          <p className="text-sm text-gray-600">
-                            {assetCount} asset(s)
-                            {complaintCount > 0 && (
-                              <span className="ml-2 text-red-600">
-                                • {complaintCount} complaint(s)
-                              </span>
-                            )}
-                          </p>
+                    {/* Door nameplate */}
+                    <span className="self-start rounded-[3px] bg-ink px-2.5 py-1.5 font-mono text-xl leading-none font-semibold tracking-wide text-stone-50 tabular-nums shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_1px_0_rgb(0_0_0/0.2)]">
+                      {room.roomNumber}
+                    </span>
+                    {isStaff && (
+                      <div className="mt-auto flex flex-wrap items-center gap-2 pt-1 text-xs text-stone-500">
+                        <span>{assetCount} item{assetCount === 1 ? "" : "s"}</span>
+                        {complaintCount > 0 && (
+                          <span className="badge badge-pending">
+                            {complaintCount} waiting
+                          </span>
                         )}
                       </div>
-
-                      <div className="mt-6 flex flex-col gap-3">
-                        <Link
-                          to={`/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${room.roomNumber}/objects`}
-                          className="btn-outline text-center"
-                        >
-                          View Assets
-                        </Link>
-
-                        {user?.role === "admin" && (
-                          <button
-                            onClick={() => handleDelete(room.roomNumber)}
-                            className="btn-secondary"
-                          >
-                            Delete Room
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </main>
-        </div>
-      </div>
+                    )}
+                  </Link>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(room.roomNumber)}
+                      className="absolute top-3 right-3 rounded-md p-1.5 text-stone-400 opacity-0 transition group-hover:opacity-100 hover:bg-rose-50 hover:text-rose-600 focus:opacity-100"
+                      aria-label={`Delete room ${room.roomNumber}`}
+                      title="Delete room"
+                    >
+                      <TrashIcon />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </main>
     </div>
   );
 };

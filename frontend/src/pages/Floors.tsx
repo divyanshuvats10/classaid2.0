@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import { ChevronRight, EmptyState, PageHeader, PlusIcon, SearchIcon, TrashIcon, XIcon } from "../components/ui";
 import api from "../api/axios";
 import { Floor, User } from "../types";
 
@@ -68,7 +69,7 @@ const Floors = () => {
   };
 
   const handleDelete = async (floorNumber: string) => {
-    if (!window.confirm("Are you sure you want to delete this floor?")) return;
+    if (!window.confirm(`Delete floor ${floorNumber} and all its rooms? Its complaints are archived.`)) return;
     try {
       await api.delete(`/buildings/${buildingNumber}/floors/${floorNumber}`);
       const response = await api.get(`/buildings/${buildingNumber}/floors`);
@@ -78,120 +79,97 @@ const Floors = () => {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[#fef7ed]">
-      <Navbar />
-      <div className="container mx-auto px-4 py-8">
-        <div className="card mb-8 bg-[#fff4e5] border-0 shadow-2xl p-6">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <h1 className="text-4xl font-black text-orange-700">Floors</h1>
-              <p className="mt-3 text-gray-600">Manage floors in Block {buildingNumber} with bold cards, search, and a crisp add-flow.</p>
-            </div>
-            {user?.role === "admin" && (
-              <div className="flex flex-wrap gap-3">
-                <button onClick={handleSaveAsType} className="btn-outline">
-                  Save as Type
-                </button>
-                <button onClick={() => setShowAddForm(!showAddForm)} className="btn-primary">
-                  {showAddForm ? "Cancel" : "Add Floor"}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+  const isAdmin = user?.role === "admin";
 
-        <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
-          <aside className="space-y-6">
-            <div className="card p-6 border-2 border-orange-200 bg-white/95">
-              <h3 className="text-xl font-bold text-orange-600 mb-4">Search Floors</h3>
-              <div className="relative">
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search by floor number"
-                  className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-200"
-                />
-                {searchQuery && (
+  return (
+    <div className="min-h-screen">
+      <Navbar />
+      <main className="page">
+        <PageHeader
+          breadcrumbs={[{ label: "Blocks", to: "/buildings" }, { label: `Block ${buildingNumber}` }]}
+          title={`Block ${buildingNumber}`}
+          subtitle={`${floors.length} floor${floors.length === 1 ? "" : "s"}. Which floor?`}
+          actions={
+            isAdmin && (
+              <>
+                <button onClick={handleSaveAsType} className="btn-secondary" title="Save this block's floors, rooms and layouts as a reusable block type">
+                  Save as type
+                </button>
+                <button onClick={() => setShowAddForm(!showAddForm)} className={showAddForm ? "btn-secondary" : "btn-primary"}>
+                  {showAddForm ? <><XIcon /> Cancel</> : <><PlusIcon /> Add floor</>}
+                </button>
+              </>
+            )
+          }
+        />
+
+        {showAddForm && isAdmin && (
+          <form onSubmit={handleAddFloor} className="card mb-6 flex flex-wrap items-end gap-4 animate-fade-in-up">
+            <div className="field w-48">
+              <label htmlFor="f-number">Floor number</label>
+              <input id="f-number" type="text" value={newFloorNumber} onChange={(e) => setNewFloorNumber(e.target.value)} required />
+            </div>
+            <button type="submit" className="btn-primary">Add floor</button>
+          </form>
+        )}
+
+        {floors.length > 8 && (
+          <div className="relative mb-6 max-w-sm">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-stone-400" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search floors"
+              className="pl-9"
+              aria-label="Search floors"
+            />
+          </div>
+        )}
+
+        {sortedAndFilteredFloors.length === 0 ? (
+          <EmptyState title={searchQuery ? "No floors match your search" : "No floors yet"}>
+            {isAdmin && !searchQuery && "Use “Add floor” to create the first one."}
+          </EmptyState>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {sortedAndFilteredFloors.map((floor) => (
+              <div key={floor.floorNumber} className="group relative">
+                <Link
+                  to={`/buildings/${buildingNumber}/floors/${floor.floorNumber}/rooms`}
+                  className="card card-interactive flex items-center gap-4 p-5"
+                >
+                  {/* Lift button: lights up when you hover the floor */}
+                  <span className="flex h-12 w-12 flex-none items-center justify-center rounded-full border-2 border-stone-300 bg-stone-50 font-mono text-base font-semibold text-stone-700 shadow-[inset_0_-2px_0_rgb(28_25_23/0.06)] transition group-hover:border-brand-400 group-hover:text-brand-700 group-hover:shadow-[0_0_0_4px_var(--color-brand-100)]">
+                    {floor.floorNumber}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-display text-base font-semibold text-stone-900">Floor {floor.floorNumber}</p>
+                    <p className="text-sm text-stone-500">
+                      {floor.rooms.length} room{floor.rooms.length === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-stone-400 transition group-hover:translate-x-0.5" />
+                </Link>
+                {isAdmin && (
                   <button
                     type="button"
-                    aria-label="Clear search"
-                    onClick={() => {
-                      setSearchQuery("");
-                      searchInputRef.current?.focus();
-                    }}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                    onClick={() => handleDelete(floor.floorNumber)}
+                    className="absolute top-2 right-10 rounded-md p-1.5 text-stone-400 opacity-0 transition group-hover:opacity-100 hover:bg-rose-50 hover:text-rose-600 focus:opacity-100"
+                    aria-label={`Delete floor ${floor.floorNumber}`}
+                    title="Delete floor"
                   >
-                    &times;
+                    <TrashIcon />
                   </button>
                 )}
               </div>
-            </div>
-
-            {showAddForm && user?.role === "admin" && (
-              <div className="card p-6 border-2 border-orange-200 bg-white/95">
-                <h2 className="text-xl font-bold mb-4">Add New Floor</h2>
-                <form onSubmit={handleAddFloor} className="space-y-4">
-                  <div>
-                    <label className="block text-gray-700 font-semibold mb-2">Floor Number</label>
-                    <input
-                      type="text"
-                      value={newFloorNumber}
-                      onChange={(e) => setNewFloorNumber(e.target.value)}
-                      className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-200"
-                      required
-                    />
-                  </div>
-                  <button type="submit" className="btn-primary w-full">
-                    Add Floor
-                  </button>
-                </form>
-              </div>
-            )}
-          </aside>
-
-          <main className="space-y-6">
-            {sortedAndFilteredFloors.length === 0 ? (
-              <div className="card p-10 border-2 border-orange-200 bg-white/95 text-center">
-                <p className="text-gray-600">No floors found</p>
-              </div>
-            ) : (
-              <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-                {sortedAndFilteredFloors.map((floor) => (
-                  <div
-                    key={floor.floorNumber}
-                    className="card flex min-h-[200px] flex-col justify-between border-2 border-orange-200 bg-white/95 p-6 shadow-lg transition hover:-translate-y-1"
-                  >
-                    <div className="space-y-3">
-                      <span className="inline-flex rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-orange-700">
-                        Floor
-                      </span>
-                      <h2 className="text-3xl font-black text-gray-900">{floor.floorNumber}</h2>
-                      <p className="text-sm text-gray-600">{floor.rooms.length} room{floor.rooms.length === 1 ? "" : "s"}</p>
-                    </div>
-
-                    <div className="mt-6 flex flex-col gap-3">
-                      <Link to={`/buildings/${buildingNumber}/floors/${floor.floorNumber}/rooms`} className="btn-outline text-center">
-                        View Rooms
-                      </Link>
-                      {user?.role === "admin" && (
-                        <button type="button" onClick={() => handleDelete(floor.floorNumber)} className="btn-secondary">
-                          Delete Floor
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </main>
-        </div>
-      </div>
+            ))}
+          </div>
+        )}
+      </main>
     </div>
   );
 };
 
 export default Floors;
-

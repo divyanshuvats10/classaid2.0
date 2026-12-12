@@ -1,6 +1,6 @@
 import { Layout, ObjectType } from "../types";
 import { ASSET_SIZES } from "../utils/assetSizes";
-import { TYPE_COLORS } from "../utils/typeColors";
+import { TYPE_COLORS, TYPE_DISPLAY_NAME, TYPE_SHORT, needsRepair } from "../utils/typeColors";
 
 interface RoomLayoutViewProps {
   layout: Layout;
@@ -8,105 +8,68 @@ interface RoomLayoutViewProps {
   onAssetClick?: (objectNumber: string) => void;
 }
 
+const CELL = 28; // px
+const GAP = 3; // px
+
+// Read-only room map. Items needing repair get a red ring and dot.
 const RoomLayoutView = ({ layout, objects: _objects, onAssetClick }: RoomLayoutViewProps) => {
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "working":
-        return "bg-green-400";
-      case "faulty":
-      case "broken":
-        return "bg-red-400";
-      case "pending":
-        return "bg-yellow-400";
-      default:
-        return "bg-gray-300";
-    }
-  };
-
-  const getTypeColor = (type: string | null) => {
-    if (!type) return "bg-gray-100";
-    return TYPE_COLORS[type] || "bg-gray-200";
-  };
-
-  const occupiedCells = new Set<string>();
-  
-  // Build occupied cells from new layout.assets structure
-  if (layout.assets) {
-    Object.entries(layout.assets).forEach(([type, assets]: [string, any]) => {
-      (assets as any[]).forEach((asset: any) => {
-        const width = ASSET_SIZES[type as keyof typeof ASSET_SIZES]?.width || 1;
-        const height = ASSET_SIZES[type as keyof typeof ASSET_SIZES]?.height || 1;
-        for (let r = asset.row; r < asset.row + height; r++) {
-          for (let c = asset.col; c < asset.col + width; c++) {
-            occupiedCells.add(`${r}-${c}`);
-          }
-        }
-      });
-    });
-  }
+  const width = layout.gridCols * CELL + (layout.gridCols - 1) * GAP;
+  const height = layout.gridRows * CELL + (layout.gridRows - 1) * GAP;
 
   return (
-    <div className="overflow-auto p-4 bg-gray-50 rounded-lg">
-      <div className="flex justify-center">
+    <div className="overflow-auto rounded-md border border-stone-200 bg-stone-50 p-4">
+      <div className="mx-auto" style={{ width }}>
+        {/* "Front of room" marker: boards are along the top row */}
+        <div className="mb-2 text-center text-[10px] font-medium tracking-widest text-stone-400 uppercase">Front</div>
         <div
-          className="inline-grid"
+          className="relative grid rounded-md"
           style={{
-            gridTemplateColumns: `repeat(${layout.gridCols}, 32px)`,
-            gridTemplateRows: `repeat(${layout.gridRows}, 32px)`,
-            gap: '4px'
+            width,
+            height,
+            gridTemplateColumns: `repeat(${layout.gridCols}, ${CELL}px)`,
+            gridTemplateRows: `repeat(${layout.gridRows}, ${CELL}px)`,
+            gap: `${GAP}px`,
+            // Faint dot grid for empty floor space
+            backgroundImage: "radial-gradient(circle, rgb(203 213 225) 1px, transparent 1.2px)",
+            backgroundSize: `${CELL + GAP}px ${CELL + GAP}px`,
+            backgroundPosition: `${CELL / 2}px ${CELL / 2}px`,
           }}
         >
-        {/* Render empty grid cells first as background */}
-        {Array(layout.gridRows)
-          .fill(null)
-          .map((_, rowIndex) =>
-            Array(layout.gridCols)
-              .fill(null)
-              .map((_, colIndex) => {
-                // Check if this cell is occupied by any asset
-                const isOccupied = occupiedCells.has(`${rowIndex}-${colIndex}`);
-
-                if (isOccupied) {
-                  return null; // Skip rendering, asset will be rendered on top
-                }
+          {layout.assets &&
+            Object.entries(layout.assets).map(([type, assets]: [string, any]) =>
+              (assets as any[]).map((asset: any) => {
+                const w = ASSET_SIZES[type as keyof typeof ASSET_SIZES]?.width || 1;
+                const h = ASSET_SIZES[type as keyof typeof ASSET_SIZES]?.height || 1;
+                const objectNumber = `${type}-${asset.number}`;
+                const broken = needsRepair(asset.status);
+                const label = `${TYPE_DISPLAY_NAME[type] || type} ${asset.number}${broken ? " (needs repair)" : ""}`;
+                const Tag = onAssetClick ? "button" : "div";
 
                 return (
-                  <div
-                    key={`empty-${rowIndex}-${colIndex}`}
+                  <Tag
+                    key={`asset-${type}-${asset.number}`}
+                    type={onAssetClick ? "button" : undefined}
                     style={{
-                      gridColumn: colIndex + 1,
-                      gridRow: rowIndex + 1
+                      gridColumn: `${asset.col + 1} / span ${w}`,
+                      gridRow: `${asset.row + 1} / span ${h}`,
                     }}
-                    className="bg-white border border-gray-200"
-                  />
+                    className={`relative flex items-center justify-center rounded-md border text-[10px] leading-none font-semibold transition
+                      ${TYPE_COLORS[type] || "bg-stone-100 border-stone-300 text-stone-700"}
+                      ${broken ? "ring-2 ring-rose-500 ring-offset-1" : ""}
+                      ${onAssetClick ? "cursor-pointer hover:-translate-y-px hover:shadow-md focus-visible:ring-2 focus-visible:ring-brand-500" : ""}`}
+                    onClick={onAssetClick ? () => onAssetClick(objectNumber) : undefined}
+                    title={label}
+                    aria-label={label}
+                  >
+                    <span className="pointer-events-none select-none">
+                      {TYPE_SHORT[type] ?? type}
+                      {type !== "door" && asset.number}
+                    </span>
+                    {broken && <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white" />}
+                  </Tag>
                 );
               })
-          )}
-
-        {/* Render assets on top, spanning their width/height */}
-        {layout.assets &&
-          Object.entries(layout.assets).map(([type, assets]: [string, any]) =>
-            (assets as any[]).map((asset: any) => {
-              const width = ASSET_SIZES[type as keyof typeof ASSET_SIZES]?.width || 1;
-              const height = ASSET_SIZES[type as keyof typeof ASSET_SIZES]?.height || 1;
-              const objectNumber = `${type}-${asset.number}`;
-
-              return (
-                <div
-                  key={`asset-${type}-${asset.number}`}
-                  style={{
-                    gridColumn: `${asset.col + 1} / span ${width}`,
-                    gridRow: `${asset.row + 1} / span ${height}`
-                  }}
-                  className={`relative border border-gray-400 ${getTypeColor(type)} ${onAssetClick ? "cursor-pointer hover:opacity-80" : ""}`}
-                  onClick={() => onAssetClick && onAssetClick(objectNumber)}
-                  title={`${type} ${objectNumber} - ${asset.status || "working"}`}
-                >
-                  <span className={`absolute top-1 right-1 w-3 h-3 rounded-full ${getStatusColor(asset.status || "working")}`} />
-                </div>
-              );
-            })
-          )}
+            )}
         </div>
       </div>
     </div>

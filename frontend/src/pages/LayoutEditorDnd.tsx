@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import { CheckIcon, LoadingState, PageHeader, TrashIcon } from "../components/ui";
+import { TYPE_COLORS, TYPE_DISPLAY_NAME, TYPE_SHORT, needsRepair, objectLabel } from "../utils/typeColors";
 import api from "../api/axios";
 import { Layout, AssetObject, User } from "../types";
 import { getAssetSize } from "../utils/assetSizes";
@@ -334,80 +336,64 @@ const LayoutEditorDnd = () => {
     setViewingLayoutType(type);
   };
 
-  const getTypeColor = (type: string) => {
-    switch (type) {
-      case "board":
-        return "bg-blue-200";
-      case "projector":
-        return "bg-purple-200";
-      case "ac":
-        return "bg-cyan-200";
-      case "fan":
-        return "bg-green-200";
-      case "table":
-        return "bg-amber-200";
-      case "chair":
-        return "bg-orange-200";
-      case "tablechair":
-        return "bg-rose-200";
-      case "door":
-        return "bg-amber-700";
-      default:
-        return "bg-gray-200";
-    }
+  const allAssets = getAllAssets();
+  const roomPath = `/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${roomNumber}`;
+
+  const openAsset = (asset: { row: number; col: number; number: number; type: string; status: any }) => {
+    setSelectedCell({ row: asset.row, col: asset.col });
+    setModalFormData({ number: asset.number, type: asset.type, status: asset.status });
+    setShowModal(true);
   };
 
-  const allAssets = getAllAssets();
-
   if (!layout) {
-    return <div>Loading...</div>;
+    return (
+      <div className="min-h-screen">
+        <Navbar />
+        <LoadingState label="Loading layout…" />
+      </div>
+    );
   }
 
-  return (
-    <div className="min-h-screen bg-gray-100">
-      <Navbar />
-      <div className="container mx-auto px-4 py-8">
-        <div className="mb-4">
-          <button
-            onClick={() =>
-              navigate(
-                `/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${roomNumber}/objects`
-              )
-            }
-            className="text-purple-600 hover:underline mb-4"
-          >
-            ← Back to Assets
-          </button>
-        </div>
-        <div className="flex justify-between items-center mb-6">
-          <h1 className="text-3xl font-bold text-gray-800">Layout Editor</h1>
-          <div className="flex space-x-2">
-            <button
-              onClick={handleSave}
-              className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 transition"
-            >
-              Save Layout
-            </button>
-            {_user?.role === "admin" && (
-              <>
-                <button
-                  onClick={() => setShowTemplateModal(true)}
-                  className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
-                >
-                  Save as Template
-                </button>
-              </>
-            )}
-          </div>
-        </div>
+  const viewingTemplate = viewingLayoutType === "layout1";
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-          {/* Left Sidebar - Asset Palette */}
-          <div className="lg:col-span-1">
-            <div className="bg-white rounded-lg shadow-lg p-6 sticky top-8">
-              <h2 className="text-xl font-bold mb-4">Drag Assets</h2>
-              <p className="text-gray-600 text-sm mb-4">Drag asset types onto the grid to place them</p>
-              <div className="space-y-2">
+  return (
+    <div className="min-h-screen">
+      <Navbar />
+      <main className="page">
+        <PageHeader
+          breadcrumbs={[
+            { label: "Blocks", to: "/buildings" },
+            { label: `Block ${buildingNumber}`, to: `/buildings/${buildingNumber}/floors` },
+            { label: `Floor ${floorNumber}`, to: `/buildings/${buildingNumber}/floors/${floorNumber}/rooms` },
+            { label: `Room ${roomNumber}`, to: `${roomPath}/objects` },
+            { label: "Edit layout" },
+          ]}
+          title={`Edit layout · Room ${roomNumber}`}
+          subtitle="Drag items from the left onto the grid. Drag placed items to move them; click one to edit or delete it."
+          actions={
+            <>
+              <button onClick={() => navigate(`${roomPath}/objects`)} className="btn-ghost">
+                Cancel
+              </button>
+              {_user?.role === "admin" && (
+                <button onClick={() => setShowTemplateModal(true)} className="btn-secondary">
+                  Save as room template
+                </button>
+              )}
+              <button onClick={handleSave} className="btn-primary">
+                <CheckIcon /> Save layout
+              </button>
+            </>
+          }
+        />
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[16rem_1fr]">
+          {/* Palette and settings */}
+          <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+            <div className="card p-4">
+              <h2 className="text-sm font-semibold text-stone-900">Items</h2>
+              <p className="mt-0.5 text-xs text-stone-500">Drag onto the grid</p>
+              <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-1">
                 {ASSET_TYPES.map((type) => {
                   const size = getAssetSize(type);
                   return (
@@ -415,46 +401,44 @@ const LayoutEditorDnd = () => {
                       key={type}
                       draggable
                       onDragStart={(e) => handleDragStartAssetType(e, type)}
-                      className={`p-3 rounded-lg cursor-move hover:shadow-md transition border-2 border-gray-300 ${getTypeColor(
-                        type
-                      )}`}
+                      className="flex cursor-grab items-center gap-2.5 rounded-md border border-stone-200 bg-white px-2.5 py-2 text-sm transition hover:border-stone-300 hover:shadow-sm active:cursor-grabbing"
                     >
-                      <p className="font-semibold capitalize">{type}</p>
-                      <p className={`text-xs ${type === "door" ? "text-gray-900" : "text-gray-600"}`}>
-                        {size.width}x{size.height}
-                      </p>
+                      <span className={`h-5 w-5 flex-none rounded border ${TYPE_COLORS[type]}`} />
+                      <span className="flex-1 font-medium text-stone-800">{TYPE_DISPLAY_NAME[type]}</span>
+                      <span className="text-xs text-stone-400 tabular-nums">
+                        {size.width}×{size.height}
+                      </span>
                     </div>
                   );
                 })}
               </div>
+            </div>
 
-              {/* Layout Selector */}
-              <div className="mt-6 pt-6 border-t">
-                <h3 className="font-semibold mb-3">View Layout</h3>
+            <div className="card space-y-4 p-4">
+              <div className="field">
+                <label htmlFor="view-layout" className="text-sm font-semibold text-stone-900">Showing</label>
                 <select
+                  id="view-layout"
                   value={viewingLayoutType}
-                  onChange={(e) =>
-                    handleLayoutTypeChange(e.target.value as "current" | "layout1")
-                  }
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm"
+                  onChange={(e) => handleLayoutTypeChange(e.target.value as "current" | "layout1")}
                 >
-                  <option value="current">Current Layout</option>
-                  <option value="layout1">Layout 1 (Template)</option>
+                  <option value="current">This room's layout</option>
+                  <option value="layout1">Standard classroom (template)</option>
                 </select>
-                {viewingLayoutType === "layout1" && (
-                  <p className="text-xs text-gray-600 mt-2 italic">
-                    ℹ️ Viewing template. Switch to "Current Layout" to edit.
-                  </p>
+                {viewingTemplate && (
+                  <p className="help-text">Saving now replaces this room's layout with the template.</p>
                 )}
               </div>
 
-              {/* Grid Settings */}
-              <div className="mt-6 pt-6 border-t">
-                <h3 className="font-semibold mb-4">Grid Size</h3>
-                <div className="space-y-2">
-                  <div>
-                    <label className="block text-sm text-gray-700 mb-1">Rows: {gridRows}</label>
+              <div>
+                <p className="text-sm font-semibold text-stone-900">Grid size</p>
+                <div className="mt-2 space-y-3">
+                  <div className="field">
+                    <label htmlFor="grid-rows" className="flex justify-between text-xs font-normal text-stone-500">
+                      Rows <span className="text-stone-700 tabular-nums">{gridRows}</span>
+                    </label>
                     <input
+                      id="grid-rows"
                       type="range"
                       min="5"
                       max="30"
@@ -464,12 +448,15 @@ const LayoutEditorDnd = () => {
                         setGridRows(rows);
                         setLayout({ ...layout, gridRows: rows });
                       }}
-                      className="w-full"
+                      className="accent-brand-600"
                     />
                   </div>
-                  <div>
-                    <label className="block text-sm text-gray-700 mb-1">Cols: {gridCols}</label>
+                  <div className="field">
+                    <label htmlFor="grid-cols" className="flex justify-between text-xs font-normal text-stone-500">
+                      Columns <span className="text-stone-700 tabular-nums">{gridCols}</span>
+                    </label>
                     <input
+                      id="grid-cols"
                       type="range"
                       min="5"
                       max="30"
@@ -479,29 +466,27 @@ const LayoutEditorDnd = () => {
                         setGridCols(cols);
                         setLayout({ ...layout, gridCols: cols });
                       }}
-                      className="w-full"
+                      className="accent-brand-600"
                     />
                   </div>
                 </div>
               </div>
             </div>
-          </div>
+          </aside>
 
-          {/* Right - Main Grid + Asset List */}
-          <div className="lg:col-span-3 space-y-6">
+          <div className="min-w-0 space-y-6">
             {/* Grid */}
-            <div className="bg-white rounded-lg shadow-lg p-6">
-              <h2 className="text-xl font-bold mb-4">Room Layout</h2>
-              <div className="overflow-auto p-4 bg-gray-50 rounded-lg">
+            <section className="card p-4">
+              <div className="overflow-auto rounded-md border border-stone-200 bg-stone-50 p-4">
+                <div className="mb-2 text-center text-[10px] font-medium tracking-widest text-stone-400 uppercase">Front</div>
                 <div
-                  className="inline-grid"
+                  className="mx-auto grid w-max"
                   style={{
-                    gridTemplateColumns: `repeat(${gridCols}, 32px)`,
-                    gridTemplateRows: `repeat(${gridRows}, 32px)`,
-                    gap: "4px"
+                    gridTemplateColumns: `repeat(${gridCols}, 30px)`,
+                    gridTemplateRows: `repeat(${gridRows}, 30px)`,
+                    gap: "3px",
                   }}
                 >
-                  {/* Empty cells */}
                   {Array(gridRows)
                     .fill(null)
                     .map((_, rowIndex) =>
@@ -509,28 +494,22 @@ const LayoutEditorDnd = () => {
                         .fill(null)
                         .map((_, colIndex) => {
                           if (isCellOccupied(rowIndex, colIndex)) return null;
-
                           return (
                             <div
                               key={`empty-${rowIndex}-${colIndex}`}
-                              style={{
-                                gridColumn: colIndex + 1,
-                                gridRow: rowIndex + 1
-                              }}
+                              style={{ gridColumn: colIndex + 1, gridRow: rowIndex + 1 }}
                               onDragOver={handleDragOver}
                               onDrop={(e) => handleDropOnGrid(e, rowIndex, colIndex)}
-                              className="bg-white border border-gray-200 cursor-pointer hover:bg-gray-50"
+                              className="rounded-sm border border-dashed border-stone-200 bg-white transition hover:border-brand-300 hover:bg-brand-50"
                             />
                           );
                         })
                     )}
 
-                  {/* Assets */}
                   {allAssets.map((asset) => {
                     const size = getAssetSize(asset.type as any);
-                    const isSelected =
-                      selectedCell?.row === asset.row && selectedCell?.col === asset.col;
-
+                    const isSelected = selectedCell?.row === asset.row && selectedCell?.col === asset.col;
+                    const broken = needsRepair(asset.status);
                     return (
                       <div
                         key={`asset-${asset.type}-${asset.number}`}
@@ -538,235 +517,192 @@ const LayoutEditorDnd = () => {
                         onDragStart={(e) => handleDragStartAsset(e, asset.type, asset.number)}
                         style={{
                           gridColumn: `${asset.col + 1} / span ${size.width}`,
-                          gridRow: `${asset.row + 1} / span ${size.height}`
+                          gridRow: `${asset.row + 1} / span ${size.height}`,
                         }}
-                        className={`border-2 cursor-move hover:shadow-md transition ${getTypeColor(
-                          asset.type
-                        )} border-gray-600 ${
-                          asset.status === "faulty" || asset.status === "broken"
-                            ? "opacity-50"
-                            : asset.status === "pending"
-                            ? "opacity-75"
-                            : ""
-                        } ${isSelected ? "ring-2 ring-red-500" : ""}`}
-                        onClick={() => {
-                          setSelectedCell({ row: asset.row, col: asset.col });
-                          setModalFormData({
-                            number: asset.number,
-                            type: asset.type,
-                            status: asset.status
-                          });
-                          setShowModal(true);
-                        }}
-                        title={`${asset.type}-${asset.number} - drag to move, click to edit`}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Assets List */}
-            {allAssets.length > 0 && (
-              <div className="bg-white rounded-lg shadow-lg p-6">
-                <h2 className="text-xl font-bold mb-4">Assets in Layout ({allAssets.length})</h2>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                  {allAssets.map((asset) => {
-                    const size = getAssetSize(asset.type as any);
-                    return (
-                      <div
-                        key={`card-${asset.type}-${asset.number}`}
-                        className={`p-4 rounded-lg border-2 cursor-pointer transition ${getTypeColor(
-                          asset.type
-                        )} border-gray-400 hover:shadow-md`}
-                        onClick={() => {
-                          setSelectedCell({ row: asset.row, col: asset.col });
-                          setModalFormData({
-                            number: asset.number,
-                            type: asset.type,
-                            status: asset.status
-                          });
-                          setShowModal(true);
-                        }}
+                        className={`relative flex cursor-grab items-center justify-center rounded-md border text-[10px] font-semibold transition hover:shadow-md active:cursor-grabbing
+                          ${TYPE_COLORS[asset.type] || "bg-stone-100 border-stone-300"}
+                          ${broken ? "ring-2 ring-rose-500 ring-offset-1" : ""}
+                          ${isSelected ? "ring-2 ring-brand-600 ring-offset-1" : ""}`}
+                        onClick={() => openAsset(asset)}
+                        title={`${objectLabel(`${asset.type}-${asset.number}`)}: drag to move, click to edit`}
                       >
-                        <h3 className="font-semibold text-gray-800">
-                          {asset.type}-{asset.number}
-                        </h3>
-                        <p className="text-sm text-gray-600 capitalize">{asset.type}</p>
-                        <p className="text-xs text-gray-600">
-                          ({asset.row}, {asset.col}) • {size.width}x{size.height}
-                        </p>
-                        <span
-                          className={`inline-block mt-2 px-2 py-1 rounded text-xs font-semibold text-white ${
-                            asset.status === "working"
-                              ? "bg-green-500"
-                              : asset.status === "pending"
-                              ? "bg-yellow-500"
-                              : "bg-red-500"
-                          }`}
-                        >
-                          {asset.status.toUpperCase()}
+                        <span className="pointer-events-none select-none">
+                          {TYPE_SHORT[asset.type] ?? asset.type}
+                          {asset.type !== "door" && asset.number}
                         </span>
                       </div>
                     );
                   })}
                 </div>
               </div>
+            </section>
+
+            {/* Placed items */}
+            {allAssets.length > 0 && (
+              <section className="card">
+                <h2 className="section-title">
+                  Placed items <span className="font-normal text-stone-400">({allAssets.length})</span>
+                </h2>
+                <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+                  {allAssets.map((asset) => {
+                    const broken = needsRepair(asset.status);
+                    return (
+                      <button
+                        key={`card-${asset.type}-${asset.number}`}
+                        onClick={() => openAsset(asset)}
+                        className="flex items-center gap-2.5 rounded-md border border-stone-200 bg-white px-3 py-2 text-left transition hover:border-stone-300 hover:shadow-sm"
+                      >
+                        <span className={`h-4 w-4 flex-none rounded border ${TYPE_COLORS[asset.type]}`} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-stone-800">
+                            {objectLabel(`${asset.type}-${asset.number}`)}
+                          </span>
+                          <span className="block text-xs text-stone-400 tabular-nums">
+                            row {asset.row + 1}, col {asset.col + 1}
+                          </span>
+                        </span>
+                        <span
+                          className={`h-2 w-2 flex-none rounded-full ${broken ? "bg-rose-500" : asset.status === "pending" ? "bg-amber-400" : "bg-emerald-500"}`}
+                          title={asset.status}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
             )}
           </div>
         </div>
 
-        {/* Modal */}
+        {/* Edit item */}
         {showModal && selectedCell && (
-          <div className="fixed inset-0 bg-black bg-opacity-20 flex items-center justify-center z-50 backdrop-blur-sm">
-            <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-2xl">
-              <h2 className="text-2xl font-bold mb-4">
-                {getAssetAtCell(selectedCell.row, selectedCell.col) ? "Edit Asset" : "Add Asset"}
+          <div
+            className="modal-backdrop"
+            onClick={() => {
+              setShowModal(false);
+              setSelectedCell(null);
+            }}
+          >
+            <div className="modal animate-fade-in-up" role="dialog" aria-modal="true" aria-labelledby="asset-title" onClick={(e) => e.stopPropagation()}>
+              <h2 id="asset-title" className="text-lg font-semibold">
+                {getAssetAtCell(selectedCell.row, selectedCell.col) ? "Edit item" : "Add item"}
               </h2>
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-gray-700 font-semibold mb-2">Asset Number</label>
-                  <div className="flex items-center">
-                    <span className="text-gray-700 font-semibold px-3 py-2 bg-gray-100 rounded-l-lg border border-r-0 border-gray-300">
-                      {modalFormData.type}-
-                    </span>
+              <p className="mt-1 text-sm text-stone-500">
+                Row {selectedCell.row + 1}, column {selectedCell.col + 1} · {getAssetSize(modalFormData.type as any).width}×
+                {getAssetSize(modalFormData.type as any).height} cells
+              </p>
+              <div className="mt-5 space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="field">
+                    <label htmlFor="asset-type">Type</label>
+                    <select
+                      id="asset-type"
+                      value={modalFormData.type}
+                      onChange={(e) => {
+                        const newType = e.target.value;
+                        setModalFormData({ ...modalFormData, type: newType, number: getNextAssetNumber(newType) });
+                      }}
+                    >
+                      {ASSET_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {TYPE_DISPLAY_NAME[t]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="asset-number">Number</label>
                     <input
+                      id="asset-number"
                       type="number"
                       min="1"
                       value={modalFormData.number}
-                      onChange={(e) => {
-                        setModalFormData({
-                          ...modalFormData,
-                          number: parseInt(e.target.value) || 0
-                        });
-                      }}
-                      placeholder="1"
-                      className="flex-1 px-4 py-2 border border-gray-300 rounded-r-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      onChange={(e) => setModalFormData({ ...modalFormData, number: parseInt(e.target.value) || 0 })}
                     />
                   </div>
                 </div>
-                <div>
-                  <label className="block text-gray-700 font-semibold mb-2">Type</label>
+                <div className="field">
+                  <label htmlFor="asset-status">Status</label>
                   <select
-                    value={modalFormData.type}
-                    onChange={(e) => {
-                      const newType = e.target.value;
-                      setModalFormData({
-                        ...modalFormData,
-                        type: newType,
-                        number: getNextAssetNumber(newType)
-                      });
-                    }}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  >
-                    <option value="board">Board (2x1)</option>
-                    <option value="projector">Projector (2x1)</option>
-                    <option value="ac">AC (1x2)</option>
-                    <option value="fan">Fan (2x2)</option>
-                    <option value="table">Table (1x1)</option>
-                    <option value="chair">Chair (1x1)</option>
-                    <option value="tablechair">Table + Chair (1x1)</option>
-                    <option value="door">Door (1x2)</option>
-                  </select>
-                </div>
-                <div className="bg-blue-50 p-3 rounded text-sm text-gray-700">
-                  <p className="font-semibold">
-                    Size: {getAssetSize(modalFormData.type as any).width}x
-                    {getAssetSize(modalFormData.type as any).height}
-                  </p>
-                  <p className="text-gray-600">
-                    Position: ({selectedCell.row}, {selectedCell.col})
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-gray-700 font-semibold mb-2">Status</label>
-                  <select
+                    id="asset-status"
                     value={modalFormData.status}
-                    onChange={(e) =>
-                      setModalFormData({
-                        ...modalFormData,
-                        status: e.target.value as "working" | "faulty" | "pending"
-                      })
-                    }
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    onChange={(e) => setModalFormData({ ...modalFormData, status: e.target.value as "working" | "faulty" | "pending" })}
                   >
                     <option value="working">Working</option>
                     <option value="pending">Pending</option>
                     <option value="faulty">Faulty</option>
                   </select>
+                  <p className="help-text">Items with an open complaint stay marked as needing repair until it's resolved.</p>
                 </div>
               </div>
-              <div className="flex gap-2 mt-6">
-                <button
-                  onClick={handleModalSave}
-                  className="flex-1 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition"
-                >
-                  Save
-                </button>
+              <div className="mt-6 flex items-center gap-2">
                 {getAssetAtCell(selectedCell.row, selectedCell.col) && (
-                  <button
-                    onClick={handleModalDelete}
-                    className="flex-1 bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 transition"
-                  >
-                    Delete
+                  <button onClick={handleModalDelete} className="btn-danger">
+                    <TrashIcon /> Delete
                   </button>
                 )}
-                <button
-                  onClick={() => {
-                    setShowModal(false);
-                    setSelectedCell(null);
-                  }}
-                  className="flex-1 bg-gray-400 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition"
-                >
-                  Cancel
-                </button>
+                <div className="ml-auto flex gap-2">
+                  <button
+                    onClick={() => {
+                      setShowModal(false);
+                      setSelectedCell(null);
+                    }}
+                    className="btn-secondary"
+                  >
+                    Cancel
+                  </button>
+                  <button onClick={handleModalSave} className="btn-primary">
+                    Done
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* Template Modal */}
+        {/* Save as room template */}
         {showTemplateModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-20 flex items-center justify-center z-50 backdrop-blur-sm">
-            <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-2xl">
-              <h2 className="text-2xl font-bold mb-4">Save Layout as Template</h2>
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-gray-700 font-semibold mb-2">Template Name</label>
-                  <input
-                    type="text"
-                    value={templateName}
-                    onChange={(e) => setTemplateName(e.target.value)}
-                    placeholder="e.g., layout1"
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  />
-                </div>
-                <div className="text-sm text-gray-600">
-                  This will save the current layout (grid size and asset positions) into the templates collection.
-                </div>
+          <div
+            className="modal-backdrop"
+            onClick={() => {
+              setShowTemplateModal(false);
+              setTemplateName("");
+            }}
+          >
+            <div className="modal animate-fade-in-up" role="dialog" aria-modal="true" aria-labelledby="tpl-title" onClick={(e) => e.stopPropagation()}>
+              <h2 id="tpl-title" className="text-lg font-semibold">Save as room template</h2>
+              <p className="mt-1 text-sm text-stone-500">
+                Saves this grid and item positions so new rooms can start from it.
+              </p>
+              <div className="field mt-5">
+                <label htmlFor="tpl-name">Template name</label>
+                <input
+                  id="tpl-name"
+                  type="text"
+                  value={templateName}
+                  onChange={(e) => setTemplateName(e.target.value)}
+                  placeholder="e.g. lecture-hall"
+                  autoFocus
+                />
               </div>
-              <div className="flex gap-2 mt-6">
-                <button
-                  onClick={handleSaveTemplate}
-                  disabled={templateSaving}
-                  className="flex-1 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
-                >
-                  {templateSaving ? "Saving..." : "Save Template"}
-                </button>
+              <div className="mt-6 flex justify-end gap-2">
                 <button
                   onClick={() => {
                     setShowTemplateModal(false);
                     setTemplateName("");
                   }}
-                  className="flex-1 bg-gray-400 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition"
+                  className="btn-secondary"
                 >
                   Cancel
+                </button>
+                <button onClick={handleSaveTemplate} disabled={templateSaving} className="btn-primary">
+                  {templateSaving ? "Saving…" : "Save template"}
                 </button>
               </div>
             </div>
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 };

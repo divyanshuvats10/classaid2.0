@@ -1,209 +1,342 @@
 @import "tailwindcss";
 
-/* Constructivism Design System */
-:root {
-  --primary-orange: #f97316;
-  --primary-teal: #14b8a6;
-  --primary-black: #1a202c;
-  --primary-white: #fef7ed;
-  --accent-blue: #3b82f6;
-  --accent-purple: #8b5cf6;
-  --neutral-gray: #64748b;
-  --neutral-light: #f8fafc;
+/*
+ * ClassAid design system: "the facilities office"
+ *
+ * The app is about floor plans and repair tickets, so the look borrows from them:
+ *  - warm paper background with a faint drafting grid
+ *  - ink-black primary actions; safety orange only for brand and "you are here"
+ *  - monospace for things you would read off a door or a ticket (B-36, R 204, #3F2A)
+ *  - status colours stay separate from the brand: amber = pending,
+ *    sky = in progress, emerald = fixed, rose = needs repair / danger
+ * Use the component classes below instead of one-off colours.
+ */
+
+@theme {
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Safety orange */
+  --color-brand-50: #fff6ed;
+  --color-brand-100: #ffead5;
+  --color-brand-200: #fed1aa;
+  --color-brand-300: #fdb074;
+  --color-brand-400: #fb833c;
+  --color-brand-500: #f76516;
+  --color-brand-600: #d9480b;
+  --color-brand-700: #b3370c;
+  --color-brand-800: #8f2e12;
+  --color-brand-900: #742812;
+
+  /* Paper and ink */
+  --color-paper: #f6f4ef;
+  --color-ink: #1c1917;
 }
 
-/* Custom Fonts - Using system fonts with bold weights */
-body {
-  margin: 0;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  background: linear-gradient(135deg, var(--primary-black) 0%, var(--neutral-gray) 100%);
-  min-height: 100vh;
-  color: var(--primary-white);
+/* ---------- Base ---------- */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-paper text-stone-900 antialiased;
+    min-height: 100vh;
+    /* Drafting grid: fine lines every 24px, heavier every 120px */
+    background-image:
+      linear-gradient(to right, rgb(120 113 108 / 0.07) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(120 113 108 / 0.07) 1px, transparent 1px),
+      linear-gradient(to right, rgb(120 113 108 / 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(120 113 108 / 0.06) 1px, transparent 1px);
+    background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-display font-semibold tracking-tight text-stone-900;
+  }
+
+  /* Text-like form fields share one look; checkboxes and radios keep the browser style */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    @apply w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 transition
+      placeholder:text-stone-400
+      focus:border-stone-900 focus:ring-2 focus:ring-brand-200 focus:outline-none
+      disabled:cursor-not-allowed disabled:bg-stone-50 disabled:text-stone-500;
+  }
+
+  label {
+    @apply text-sm font-medium text-stone-700;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-500;
+  }
+
+  ::selection {
+    @apply bg-brand-200 text-stone-900;
+  }
 }
 
-/* Geometric Background Pattern */
-body::before {
-  content: '';
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-image:
-    radial-gradient(circle at 25% 25%, rgba(249, 115, 22, 0.08) 0%, transparent 50%),
-    radial-gradient(circle at 75% 75%, rgba(20, 184, 166, 0.08) 0%, transparent 50%),
-    linear-gradient(45deg, transparent 49%, rgba(255, 255, 255, 0.03) 50%, transparent 51%);
-  background-size: 200px 200px, 150px 150px, 20px 20px;
-  pointer-events: none;
-  z-index: -1;
-}
+/* ---------- Components ---------- */
+@layer components {
+  /* Layout */
+  .page {
+    @apply mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8;
+  }
 
-/* Typography */
-h1, h2, h3, h4, h5, h6 {
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  text-transform: none; /* Changed from uppercase */
-}
+  .page-header {
+    @apply mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between;
+  }
 
-h1 {
-  font-size: 3rem;
-  line-height: 1;
-}
+  .page-title {
+    @apply font-display text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl;
+  }
 
-h2 {
-  font-size: 2.25rem;
-  line-height: 1.1;
-}
+  .page-subtitle {
+    @apply mt-1.5 text-sm text-stone-500;
+  }
 
-h3 {
-  font-size: 1.875rem;
-  line-height: 1.2;
-}
+  .section-title {
+    @apply font-display text-lg font-semibold text-stone-900;
+  }
 
-/* Buttons */
-.btn-primary {
-  @apply bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 px-6 rounded-lg transform transition-all duration-200;
-  clip-path: polygon(0 0, 95% 0, 100% 10%, 100% 100%, 5% 100%, 0 90%);
-  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.1);
-}
+  /* Small label above a heading, like a drawing's title block */
+  .eyebrow {
+    @apply font-mono text-[11px] font-medium tracking-wider text-stone-500 uppercase;
+  }
 
-.btn-primary:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.15);
-}
+  /* Breadcrumbs: Blocks / Block 5 / Floor 2 */
+  .breadcrumbs {
+    @apply mb-3 flex flex-wrap items-center gap-1.5 font-mono text-xs text-stone-500;
+  }
+  .breadcrumbs a {
+    @apply underline decoration-stone-300 underline-offset-4 transition hover:text-stone-900 hover:decoration-brand-500;
+  }
 
-.btn-secondary {
-  @apply bg-teal-500 hover:bg-teal-600 text-white font-bold py-3 px-6 rounded-lg;
-  clip-path: polygon(10% 0, 100% 0, 90% 100%, 0 100%);
-}
+  /* Text links */
+  .link {
+    @apply font-medium text-stone-900 underline decoration-brand-400 decoration-2 underline-offset-4 transition hover:decoration-brand-600;
+  }
 
-.btn-outline {
-  @apply border-2 border-orange-200 text-orange-200 hover:bg-orange-50 hover:text-orange-800 font-bold py-3 px-6 rounded-none transition-all duration-200;
-  clip-path: polygon(10% 0, 90% 0, 100% 20%, 100% 80%, 90% 100%, 10% 100%, 0 80%, 0 20%);
-}
+  /* Surfaces */
+  .card {
+    @apply rounded-md border border-stone-300/80 bg-white p-6 shadow-[0_1px_0_rgb(28_25_23/0.04)];
+  }
 
-/* Cards */
-.card {
-  background-color: var(--primary-white);
-  @apply text-black p-6 rounded-lg shadow-lg;
-  clip-path: polygon(0 0, 95% 0, 100% 5%, 100% 100%, 5% 100%, 0 95%);
-  border-left: 6px solid var(--primary-orange);
-}
+  .card-alt {
+    @apply rounded-md border border-stone-300/80 bg-stone-50 p-6;
+  }
 
-.card-alt {
-  @apply bg-gray-50 text-black p-6 rounded-lg shadow-lg;
-  clip-path: polygon(5% 0, 100% 0, 95% 100%, 0 100%);
-  border-top: 6px solid var(--primary-teal);
-}
+  .card-interactive {
+    @apply cursor-pointer transition hover:-translate-y-px hover:border-stone-400 hover:shadow-[0_3px_0_rgb(28_25_23/0.08)];
+  }
 
-/* Hover effects for complaint cards */
-.complaint-card {
-  @apply cursor-pointer transition-all duration-300;
-}
+  /* Buttons */
+  .btn, .btn-primary, .btn-secondary, .btn-outline, .btn-ghost, .btn-danger, .btn-success {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium whitespace-nowrap transition
+      disabled:pointer-events-none disabled:opacity-50;
+  }
 
-.complaint-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
-}
+  /* Ink button: the one thing to do on the page */
+  .btn-primary {
+    @apply bg-ink text-white shadow-[inset_0_-2px_0_rgb(0_0_0/0.35)] hover:bg-stone-800 active:translate-y-px active:shadow-none;
+  }
 
-.complaint-card .view-details-btn {
-  @apply opacity-0 transition-opacity duration-300;
-}
+  /* Neutral action next to a primary one */
+  .btn-secondary {
+    @apply border border-stone-300 bg-white text-stone-800 hover:border-stone-400 hover:bg-stone-50;
+  }
 
-.complaint-card:hover .view-details-btn {
-  @apply opacity-100;
-}
+  /* Navigation-style actions ("View floors") */
+  .btn-outline {
+    @apply border border-stone-300 bg-white text-stone-800 hover:border-stone-900 hover:text-stone-900;
+  }
 
-/* Form Elements */
-input, textarea, select {
-  background-color: var(--primary-white);
-  @apply border-2 border-gray-300 text-black px-4 py-3 rounded-none focus:border-red-500 focus:outline-none transition-colors;
-  clip-path: polygon(0 0, 95% 0, 100% 5%, 100% 95%, 95% 100%, 5% 100%, 0 95%, 0 5%);
-}
+  .btn-ghost {
+    @apply text-stone-600 hover:bg-stone-900/5 hover:text-stone-900;
+  }
 
-input:focus, textarea:focus, select:focus {
-  box-shadow: 0 0 0 3px rgba(229, 62, 62, 0.1);
-}
+  .btn-danger {
+    @apply border border-rose-200 bg-white text-rose-600 hover:border-rose-300 hover:bg-rose-50;
+  }
 
-/* Navigation */
-.nav-link {
-  @apply text-white hover:text-yellow-400 font-bold uppercase tracking-wide transition-colors relative;
-}
+  .btn-success {
+    @apply bg-emerald-600 text-white shadow-[inset_0_-2px_0_rgb(0_0_0/0.2)] hover:bg-emerald-700;
+  }
 
-.nav-link::after {
-  content: '';
-  position: absolute;
-  bottom: -5px;
-  left: 0;
-  width: 0;
-  height: 3px;
-  background: var(--primary-yellow);
-  transition: width 0.3s;
-}
+  .btn-sm {
+    @apply px-3 py-1.5 text-xs;
+  }
 
-.nav-link:hover::after {
-  width: 100%;
-}
+  .btn-lg {
+    @apply px-5 py-2.5 text-base;
+  }
 
-/* Grid Layouts */
-.grid-construct {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(450px, 1fr));
-  gap: 1.5rem;
-}
+  /* Badges: small square tags, like the status stamp on a work order */
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-[4px] px-2 py-0.5 text-xs font-medium ring-1 ring-inset;
+  }
+  .badge-neutral { @apply bg-stone-100 text-stone-600 ring-stone-200; }
+  .badge-accent  { @apply bg-brand-50 text-brand-700 ring-brand-200; }
+  .badge-pending { @apply bg-amber-50 text-amber-800 ring-amber-200; }
+  .badge-looking { @apply bg-sky-50 text-sky-800 ring-sky-200; }
+  .badge-resolved{ @apply bg-emerald-50 text-emerald-800 ring-emerald-200; }
+  .badge-danger  { @apply bg-rose-50 text-rose-700 ring-rose-200; }
 
-.grid-asymmetric {
-  display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 2rem;
-}
+  /* Door plaque: block, floor and room numbers, ticket numbers */
+  .plaque {
+    @apply inline-flex items-center rounded-[3px] border border-stone-300 bg-stone-50 px-1.5 py-px font-mono text-[11px] font-semibold tracking-wide text-stone-700 tabular-nums;
+  }
+  .plaque-ink {
+    @apply inline-flex items-center rounded-[3px] bg-ink px-1.5 py-px font-mono text-[11px] font-semibold tracking-wide text-stone-50 tabular-nums;
+  }
 
-@media (max-width: 768px) {
+  /* Segmented filter */
+  .segmented {
+    @apply inline-flex flex-wrap gap-0.5 rounded-md border border-stone-300 bg-white p-0.5;
+  }
+  .segmented button {
+    @apply rounded-[4px] px-3 py-1.5 text-sm font-medium text-stone-600 transition hover:text-stone-900;
+  }
+  .segmented button[aria-pressed="true"] {
+    @apply bg-ink text-white;
+  }
+
+  /* Underlined tabs */
+  .tabs {
+    @apply flex gap-6 border-b border-stone-300;
+  }
+  .tab {
+    @apply -mb-px border-b-2 border-transparent px-1 pb-3 text-sm font-medium text-stone-500 transition hover:text-stone-800;
+  }
+  .tab[aria-selected="true"] {
+    @apply border-brand-500 text-stone-900;
+  }
+
+  /* Top navigation: the current page gets an orange underline, like a highlighter */
+  .nav-link {
+    @apply relative rounded-md px-3 py-2 text-sm font-medium text-stone-600 transition hover:text-stone-900;
+  }
+  .nav-link.active {
+    @apply text-stone-900;
+  }
+  .nav-link.active::after {
+    content: "";
+    @apply absolute inset-x-3 -bottom-[13px] h-[3px] rounded-t-sm bg-brand-500;
+  }
+
+  /* Form helpers */
+  .field {
+    @apply flex flex-col gap-1.5;
+  }
+  .help-text {
+    @apply text-xs text-stone-500;
+  }
+
+  .alert-error {
+    @apply rounded-md border border-rose-200 border-l-4 border-l-rose-500 bg-rose-50 px-4 py-3 text-sm text-rose-800;
+  }
+  .alert-success {
+    @apply rounded-md border border-emerald-200 border-l-4 border-l-emerald-500 bg-emerald-50 px-4 py-3 text-sm text-emerald-800;
+  }
+
+  /* Empty states */
+  .empty-state {
+    @apply flex flex-col items-center justify-center rounded-md border border-dashed border-stone-300 bg-white/70 px-6 py-12 text-center text-sm text-stone-500;
+  }
+
+  /* Data tables */
+  .table {
+    @apply w-full text-left text-sm;
+  }
+  .table thead th {
+    @apply border-b border-stone-300 bg-stone-50 px-4 py-3 font-mono text-[11px] font-medium tracking-wider text-stone-500 uppercase;
+  }
+  .table tbody td {
+    @apply border-b border-stone-100 px-4 py-3 text-stone-700;
+  }
+  .table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+  .table tbody tr {
+    @apply transition hover:bg-brand-50/40;
+  }
+
+  /* Stat tiles */
+  .stat {
+    @apply rounded-md border border-stone-300/80 bg-white p-5;
+  }
+  .stat-label {
+    @apply font-mono text-[11px] tracking-wider text-stone-500 uppercase;
+  }
+  .stat-value {
+    @apply mt-2 font-display text-3xl font-semibold text-stone-900 tabular-nums;
+  }
+
+  /* Modal */
+  .modal-backdrop {
+    @apply fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 p-4;
+  }
+  .modal {
+    @apply w-full max-w-md rounded-md border border-stone-300 bg-white p-6 shadow-[0_12px_32px_-8px_rgb(28_25_23/0.3)];
+  }
+
+  /*
+   * Repair ticket: a card with a perforated tear line. The two notches are
+   * filled with the paper colour so the card looks cut.
+   */
+  .ticket {
+    @apply relative flex flex-col rounded-md border border-stone-300/80 bg-white shadow-[0_1px_0_rgb(28_25_23/0.04)];
+  }
+  .ticket-tear {
+    @apply relative mx-4 border-t border-dashed border-stone-300;
+  }
+  .ticket-tear::before,
+  .ticket-tear::after {
+    content: "";
+    @apply absolute -top-[7px] h-3.5 w-3.5 rounded-full border border-stone-300/80 bg-paper;
+  }
+  .ticket-tear::before {
+    @apply -left-[23px];
+    clip-path: inset(0 0 0 50%);
+  }
+  .ticket-tear::after {
+    @apply -right-[23px];
+    clip-path: inset(0 50% 0 0);
+  }
+
+  /* "FIXED" rubber stamp for resolved tickets */
+  .stamp {
+    @apply pointer-events-none inline-block rotate-[-8deg] rounded-[4px] border-2 border-emerald-600/70 px-2 py-0.5 font-mono text-xs font-bold tracking-[0.2em] text-emerald-700/80 uppercase select-none;
+  }
+
+  /* Responsive card grid used for complaint lists */
+  .grid-construct {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+    gap: 1rem;
+  }
+
   .grid-asymmetric {
-    grid-template-columns: 1fr;
+    @apply grid grid-cols-1 gap-8 md:grid-cols-[2fr_1fr];
   }
 }
 
-/* Animations */
-@keyframes slideIn {
-  from {
-    transform: translateX(-100%);
-    opacity: 0;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-
+/* ---------- Motion ---------- */
 @keyframes fadeInUp {
-  from {
-    transform: translateY(30px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-.animate-slide-in {
-  animation: slideIn 0.6s ease-out;
+  from { transform: translateY(6px); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.8s ease-out;
+  animation: fadeInUp 0.3s ease-out both;
 }
 
-/* Utility Classes */
-.text-shadow {
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
-
-.bg-pattern {
-  background-image:
-    repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(255, 255, 255, 0.05) 10px, rgba(255, 255, 255, 0.05) 20px);
-}
-

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import { ArrowLeft, ChevronRight, ComplaintCard, EmptyState, LoadingState, RoleBadge, complaintPath, formatSubrole } from "../components/ui";
 import api from "../api/axios";
 import { User, Complaint } from "../types";
 
@@ -70,31 +71,13 @@ const Profile = () => {
     }
   }, [registrationNumber]);
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "pending": return "bg-yellow-500";
-      case "looking": return "bg-blue-500";
-      case "resolved": return "bg-green-500";
-      default: return "bg-gray-500";
-    }
-  };
 
-  const getStatusLabel = (status: string) => {
-    switch (status) {
-      case "looking": return "LOOKING INTO IT";
-      default: return status.toUpperCase();
-    }
-  };
 
   if (loading) {
     return (
       <div className="min-h-screen">
         <Navbar />
-        <div className="container mx-auto px-6 py-8">
-          <div className="card text-center py-12">
-            <p className="text-gray-500">Loading profile...</p>
-          </div>
-        </div>
+        <LoadingState label="Loading profile…" />
       </div>
     );
   }
@@ -103,14 +86,14 @@ const Profile = () => {
     return (
       <div className="min-h-screen">
         <Navbar />
-        <div className="container mx-auto px-6 py-8">
-          <div className="card text-center py-12">
-            <p className="text-red-500">{error || "User not found"}</p>
-            <Link to="/admin/users" className="btn-outline mt-4 inline-block">
-              Back to Admin Dashboard
+        <main className="page max-w-xl">
+          <div className="empty-state">
+            <p className="font-medium text-stone-700">{error || "User not found"}</p>
+            <Link to={currentUser?.role === "admin" ? "/admin/users" : "/dashboard"} className="btn-secondary mt-4">
+              <ArrowLeft /> Go back
             </Link>
           </div>
-        </div>
+        </main>
       </div>
     );
   }
@@ -118,178 +101,81 @@ const Profile = () => {
   const isOwnProfile = currentUser?.registration_number === registrationNumber;
   const canViewFixedComplaints = targetUser.role === "admin" || targetUser.role === "worker";
   const showFixedTab = canViewFixedComplaints && (isOwnProfile || currentUser?.role === "admin");
+  const list = activeTab === "fixed" && showFixedTab ? resolvedComplaints : complaints;
+  const initials = targetUser.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
 
   return (
     <div className="min-h-screen">
       <Navbar />
-      <div className="container mx-auto px-6 py-8">
-        {/* Profile Header */}
-        <div className="card mb-6">
-          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-            <div>
-              <h1 className="text-4xl font-black text-orange-600">{targetUser.name}</h1>
-              <p className="text-gray-700 uppercase tracking-wide mt-3">Registration: {targetUser.registration_number}</p>
-              <p className="text-gray-700 uppercase tracking-wide">Role: {targetUser.role.toUpperCase()}</p>
-              {targetUser.subrole && (
-                <p className="text-gray-700 uppercase tracking-wide mt-1">
-                  Specialization: {targetUser.subrole === "ac_technician" ? "AC Technician" : targetUser.subrole.charAt(0).toUpperCase() + targetUser.subrole.slice(1)}
-                </p>
-              )}
+      <main className="page">
+        {!isOwnProfile && (
+          <nav className="breadcrumbs" aria-label="Breadcrumb">
+            <Link to="/admin/users">Users</Link>
+            <ChevronRight className="h-3.5 w-3.5 text-stone-400" />
+            <span className="text-stone-700">{targetUser.name}</span>
+          </nav>
+        )}
+
+        <div className="card mb-8 flex flex-col gap-6 sm:flex-row sm:items-center">
+          <span className="flex h-16 w-16 flex-none items-center justify-center rounded-md bg-ink font-mono text-xl font-semibold text-stone-50">
+            {initials}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h1 className="page-title">{targetUser.name}</h1>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-stone-500">
+              <RoleBadge role={targetUser.role} />
+              {targetUser.subrole && <span className="badge badge-neutral">{formatSubrole(targetUser.subrole)}</span>}
+              <span className="plaque" title="Registration number">{targetUser.registration_number}</span>
             </div>
-            {!isOwnProfile && (
-              <Link
-                to="/admin/users"
-                className="btn-outline"
-              >
-                Back to Admin Dashboard
-              </Link>
+          </div>
+          <dl className="flex gap-8 sm:text-right">
+            <div>
+              <dt className="stat-label">Reported</dt>
+              <dd className="font-display text-3xl font-semibold tabular-nums">{complaints.length}</dd>
+            </div>
+            {showFixedTab && (
+              <div>
+                <dt className="stat-label">Fixed</dt>
+                <dd className="font-display text-3xl font-semibold tabular-nums">{resolvedComplaints.length}</dd>
+              </div>
             )}
-          </div>
+          </dl>
         </div>
 
-        {/* Complaint History Tabs */}
-        <div className="card">
-          <div className="mb-6">
-            <h2 className="text-2xl font-bold text-gray-800 mb-4">Complaint History</h2>
-
-            {/* Tab Navigation */}
-            <div className="flex space-x-4 border-b-4 border-gray-200 pb-2">
-              <button
-                onClick={() => setActiveTab("lodged")}
-                className={`px-6 py-3 font-bold text-lg tracking-wide transition-all ${
-                  activeTab === "lodged"
-                    ? "text-orange-600 border-b-4 border-orange-600 bg-orange-50"
-                    : "text-gray-500 hover:text-orange-600 hover:bg-gray-50"
-                }`}
-              >
-                Lodged Complaints ({complaints.length})
-              </button>
-              {showFixedTab && (
-                <button
-                  onClick={() => setActiveTab("fixed")}
-                  className={`px-6 py-3 font-bold text-lg tracking-wide transition-all ${
-                    activeTab === "fixed"
-                      ? "text-orange-600 border-b-4 border-orange-600 bg-orange-50"
-                      : "text-gray-500 hover:text-orange-600 hover:bg-gray-50"
-                  }`}
-                >
-                  Fixed Complaints ({resolvedComplaints.length})
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Tab Content */}
-          {activeTab === "lodged" && (
-            <div>
-              {complaints.length === 0 ? (
-                <div className="text-center py-8">
-                  <p className="text-gray-500">No complaints lodged yet.</p>
-                </div>
-              ) : (
-                <div className="grid-construct">
-                  {complaints.map((complaint) => (
-                    <div
-                      key={complaint._id}
-                      className="card complaint-card"
-                      onClick={() => navigate(`/buildings/${complaint.buildingNumber}/floors/${complaint.floorNumber}/rooms/${complaint.roomNumber}/objects/${complaint.objectNumber}/complaints`)}
-                    >
-                      <div className="flex justify-between items-start">
-                        <div className="flex-1">
-                          <div className="flex items-center space-x-2 mb-2">
-                            <span className={`px-2 py-1 rounded text-xs font-semibold text-white ${getStatusColor(complaint.status)}`}>
-                              {getStatusLabel(complaint.status)}
-                            </span>
-                            <span className="text-sm text-gray-600">
-                              Block {complaint.buildingNumber} • Floor {complaint.floorNumber} • Room {complaint.roomNumber}
-                            </span>
-                          </div>
-                          <p className="text-gray-800 mb-2">{complaint.text}</p>
-                          <div className="text-sm text-gray-600 space-y-1">
-                            <p>Asset: {complaint.objectNumber}</p>
-                            <p>Logged on: {new Date(complaint.dateLogged).toLocaleString()}</p>
-                            {complaint.lookingInto && (
-                              <p className="text-blue-600 mt-1">
-                                Looking into by: {complaint.lookingInto.name} ({complaint.lookingInto.registrationNumber})
-                              </p>
-                            )}
-                            {complaint.status === "resolved" && complaint.resolvedBy && (
-                              <p className="text-green-600 mt-1">
-                                Resolved by: {complaint.resolvedBy.name} on {new Date(complaint.dateResolved!).toLocaleString()}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex flex-col gap-3 ml-6 min-w-max">
-                          <Link
-                            to={`/buildings/${complaint.buildingNumber}/floors/${complaint.floorNumber}/rooms/${complaint.roomNumber}/objects/${complaint.objectNumber}/complaints`}
-                            className="btn-outline text-sm view-details-btn"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            View Details
-                          </Link>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeTab === "fixed" && showFixedTab && (
-            <div>
-              {resolvedComplaints.length === 0 ? (
-                <div className="text-center py-8">
-                  <p className="text-gray-500">No complaints fixed yet.</p>
-                </div>
-              ) : (
-                <div className="grid-construct">
-                  {resolvedComplaints.map((complaint) => (
-                    <div
-                      key={complaint._id}
-                      className="card complaint-card"
-                      onClick={() => navigate(`/buildings/${complaint.buildingNumber}/floors/${complaint.floorNumber}/rooms/${complaint.roomNumber}/objects/${complaint.objectNumber}/complaints`)}
-                    >
-                      <div className="flex justify-between items-start">
-                        <div className="flex-1">
-                          <div className="flex items-center space-x-2 mb-2">
-                            <span className="px-2 py-1 rounded text-xs font-semibold text-white bg-green-600">
-                              RESOLVED
-                            </span>
-                            <span className="text-sm text-gray-600">
-                              Block {complaint.buildingNumber} • Floor {complaint.floorNumber} • Room {complaint.roomNumber}
-                            </span>
-                          </div>
-                          <p className="text-gray-800 mb-2">{complaint.text}</p>
-                          <div className="text-sm text-gray-600 space-y-1">
-                            <p>Asset: {complaint.objectNumber}</p>
-                            <p>Resolved on: {new Date(complaint.dateResolved!).toLocaleString()}</p>
-                            {complaint.resolvedRemark && (
-                              <p className="mt-2 text-green-700">
-                                <span className="font-semibold">Remark:</span> {complaint.resolvedRemark}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex flex-col gap-3 ml-6 min-w-max">
-                          <Link
-                            to={`/buildings/${complaint.buildingNumber}/floors/${complaint.floorNumber}/rooms/${complaint.roomNumber}/objects/${complaint.objectNumber}/complaints`}
-                            className="btn-outline text-sm view-details-btn"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            View Details
-                          </Link>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+        <div className="tabs mb-6" role="tablist">
+          <button role="tab" className="tab" aria-selected={activeTab === "lodged"} onClick={() => setActiveTab("lodged")}>
+            Reported <span className="text-stone-400">({complaints.length})</span>
+          </button>
+          {showFixedTab && (
+            <button role="tab" className="tab" aria-selected={activeTab === "fixed"} onClick={() => setActiveTab("fixed")}>
+              Fixed <span className="text-stone-400">({resolvedComplaints.length})</span>
+            </button>
           )}
         </div>
-      </div>
+
+        {list.length === 0 ? (
+          <EmptyState title={activeTab === "fixed" ? "Nothing fixed yet" : "Nothing reported yet"}>
+            {activeTab === "fixed" ? "Closed tickets will pile up here." : "Reports show up here once they’re filed."}
+          </EmptyState>
+        ) : (
+          <div className="grid-construct">
+            {list.map((complaint) => (
+              <ComplaintCard
+                key={complaint._id}
+                complaint={complaint}
+                user={currentUser}
+                onOpen={() => navigate(complaintPath(complaint))}
+                showHistory={activeTab !== "fixed"}
+              />
+            ))}
+          </div>
+        )}
+      </main>
     </div>
   );
 };

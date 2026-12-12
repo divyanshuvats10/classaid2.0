@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import { CheckIcon, EmptyState, LikeButton, Location, PageHeader, PlusIcon, StatusBadge, formatDate, ticketNo } from "../components/ui";
+import { objectLabel } from "../utils/typeColors";
 import api from "../api/axios";
 import { Complaint, User } from "../types";
 
@@ -15,7 +17,6 @@ const ComplaintHistory = () => {
   const [user, setUser] = useState<User | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [complaintText, setComplaintText] = useState("");
-  const navigate = useNavigate();
 
   useEffect(() => {
     const fetchData = async () => {
@@ -86,16 +87,7 @@ const ComplaintHistory = () => {
     }
   };
 
-  const getActiveLikesCount = (complaint: Complaint) => {
-    return complaint.likes.filter(like => like.isActive).length;
-  };
 
-  const isLikedByUser = (complaint: Complaint, user: User | null) => {
-    if (!user) return false;
-    return complaint.likes.some(like => 
-      like.user.registrationNumber === user.registration_number && like.isActive
-    );
-  };
 
   const canResolveComplaint = (complaint: Complaint, user: User | null) => {
     if (!user) return false;
@@ -114,143 +106,145 @@ const ComplaintHistory = () => {
     return false;
   };
 
-  const getStatusColor = (status: string) => {
-    if (status === "pending") return "bg-yellow-500";
-    if (status === "looking") return "bg-blue-500";
-    return "bg-green-500";
-  };
+
+  const roomPath = `/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${roomNumber}`;
+  const itemName = objectLabel(objectNumber || "");
+  const openCount = complaints.filter((c) => c.status !== "resolved").length;
+
+  // Reported -> In progress -> Resolved, with who and when
+  const steps = (c: Complaint) => [
+    { label: "Reported", who: c.loggedBy.name, when: c.dateLogged, done: true },
+    {
+      label: "In progress",
+      who: c.lookingInto?.name,
+      when: c.lookingInto?.dateMarked,
+      done: c.status === "looking" || c.status === "resolved",
+    },
+    { label: "Fixed", who: c.resolvedBy?.name, when: c.dateResolved, done: c.status === "resolved" },
+  ];
 
   return (
-    <div className="min-h-screen bg-[#fef7ed]">
+    <div className="min-h-screen">
       <Navbar />
-      <div className="container mx-auto px-4 py-8">
-        <div className="card mb-8 bg-[#fff4e5] border-0 shadow-2xl p-6">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <button
-                onClick={() =>
-                  navigate(`/buildings/${buildingNumber}/floors/${floorNumber}/rooms/${roomNumber}/objects`)
-                }
-                className="btn-outline mb-4"
-              >
-                ← Back to Assets
+      <main className="page max-w-4xl">
+        <PageHeader
+          breadcrumbs={[
+            { label: "Blocks", to: "/buildings" },
+            { label: `Block ${buildingNumber}`, to: `/buildings/${buildingNumber}/floors` },
+            { label: `Floor ${floorNumber}`, to: `/buildings/${buildingNumber}/floors/${floorNumber}/rooms` },
+            { label: `Room ${roomNumber}`, to: `${roomPath}/objects` },
+            { label: itemName },
+          ]}
+          title={itemName}
+          subtitle={
+            <>
+              <Location b={buildingNumber!} f={floorNumber} r={roomNumber} />
+              {openCount > 0 && <span className="badge badge-danger ml-2">{openCount} open</span>}
+            </>
+          }
+          actions={
+            user && !showForm && (
+              <button onClick={() => setShowForm(true)} className="btn-primary">
+                <PlusIcon /> Report a problem
               </button>
-              <h1 className="text-4xl font-black text-orange-700">Complaints</h1>
-              <p className="mt-3 text-gray-600">
-                Track and manage complaints for {objectNumber} in Block {buildingNumber}, Floor {floorNumber}, Room {roomNumber}.
-              </p>
+            )
+          }
+        />
+
+        {showForm && user && (
+          <form onSubmit={handleSubmitComplaint} className="card mb-8 animate-fade-in-up">
+            <h2 className="section-title">Report a problem with {itemName}</h2>
+            <p className="mt-1 text-sm text-stone-500">
+              Say what's wrong and when it happens. If the same problem is already listed below, press “Me too” on it instead.
+            </p>
+            <div className="field mt-4">
+              <label htmlFor="complaint-text" className="sr-only">Description</label>
+              <textarea
+                id="complaint-text"
+                value={complaintText}
+                onChange={(e) => setComplaintText(e.target.value)}
+                rows={4}
+                placeholder="e.g. The fan makes a loud rattling noise at high speed."
+                autoFocus
+                required
+              />
             </div>
-            {user && (
-              <button onClick={() => setShowForm(!showForm)} className="btn-primary">
-                {showForm ? "Cancel" : "Submit Complaint"}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setShowForm(false);
+                  setComplaintText("");
+                }}
+              >
+                Cancel
               </button>
-            )}
-          </div>
-        </div>
-
-        {showForm && (user?.role === "student" || user?.role === "teacher" || user?.role === "admin" || user?.role === "worker") && (
-          <div className="card mb-6 border-2 border-orange-200 bg-white/95 p-6">
-            <h2 className="text-xl font-bold mb-4">Submit New Complaint</h2>
-            <form onSubmit={handleSubmitComplaint} className="space-y-4">
-              <div>
-                <label className="block text-gray-700 font-semibold mb-2">Complaint Description</label>
-                <textarea
-                  value={complaintText}
-                  onChange={(e) => setComplaintText(e.target.value)}
-                  className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-200"
-                  rows={4}
-                  required
-                />
-              </div>
-              <button type="submit" className="btn-primary w-full">
-                Submit Complaint
-              </button>
-            </form>
-          </div>
+              <button type="submit" className="btn-primary">Submit report</button>
+            </div>
+          </form>
         )}
 
+        <h2 className="section-title mb-4">History</h2>
         {complaints.length === 0 ? (
-          <div className="card p-10 border-2 border-orange-200 bg-white/95 text-center">
-            <p className="text-gray-600">No complaints found for this asset</p>
-          </div>
+          <EmptyState title="Clean record">Nobody has reported a problem with this one. Yet.</EmptyState>
         ) : (
-          <div className="space-y-4">
+          <ol className="space-y-4">
             {complaints.map((complaint) => (
-              <div key={complaint._id} className="complaint-card border-2 border-orange-200 bg-white/95 p-6">
-                <div className="flex justify-between items-start mb-4">
-                  <div className="flex-1">
-                    <div className="flex items-center space-x-2 mb-2">
-                      <span className={`px-2 py-1 rounded text-xs font-semibold text-white ${getStatusColor(complaint.status)}`}>
-                        {complaint.status.toUpperCase()}
-                      </span>
-                    </div>
-                    <p className="text-gray-800 mb-3">{complaint.text}</p>
-                    <div className="flex items-center space-x-4 mb-3">
-                      <div className="flex items-center space-x-2">
-                        {complaint.status === "pending" && (
-                          <button
-                            onClick={() => handleLike(complaint._id)}
-                            className={`px-3 py-1 rounded-full text-sm font-semibold transition ${
-                              isLikedByUser(complaint, user)
-                                ? 'bg-red-500 text-white hover:bg-red-600'
-                                : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                            }`}
-                          >
-                            {isLikedByUser(complaint, user) ? '❤️' : '🤍'} {getActiveLikesCount(complaint)}
-                          </button>
-                        )}
-                        {complaint.status !== "pending" && getActiveLikesCount(complaint) > 0 && (
-                          <span className="px-3 py-1 rounded-full text-sm font-semibold bg-red-100 text-red-700">
-                            ❤️ {getActiveLikesCount(complaint)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="text-sm text-gray-600 space-y-1">
-                      <p>
-                        <span className="font-semibold">Logged by:</span> {complaint.loggedBy.name} (
-                        {complaint.loggedBy.registrationNumber})
-                      </p>
-                      <p>
-                        <span className="font-semibold">Date logged:</span>{" "}
-                        {new Date(complaint.dateLogged).toLocaleString()}
-                      </p>
-                      {complaint.status === "resolved" && complaint.resolvedBy && (
-                        <div className="mt-2 p-2 bg-green-50 rounded">
-                          <p className="text-green-700">
-                            <span className="font-semibold">Resolved by:</span> {complaint.resolvedBy.name} (
-                            {complaint.resolvedBy.registrationNumber})
-                          </p>
-                          <p className="text-green-700">
-                            <span className="font-semibold">Date resolved:</span>{" "}
-                            {new Date(complaint.dateResolved!).toLocaleString()}
-                          </p>
-                          {complaint.resolvedRemark && (
-                            <p className="mt-2 text-green-700">
-                              <span className="font-semibold">Remark:</span> {complaint.resolvedRemark}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </div>
+              <li key={complaint._id} className="card relative overflow-hidden p-5">
+                {complaint.status === "resolved" && (
+                  <span className="stamp absolute top-14 right-6 sm:top-5 sm:right-1/3" aria-hidden>
+                    Fixed
+                  </span>
+                )}
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="plaque">{ticketNo(complaint._id)}</span>
+                    <StatusBadge status={complaint.status} />
                   </div>
-                  {canResolveComplaint(complaint, user) && (
-                    <button
-                      onClick={() => handleResolve(complaint._id)}
-                      className="btn-primary ml-4"
-                    >
-                      Resolve
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    <LikeButton complaint={complaint} user={user} onLike={handleLike} />
+                    {canResolveComplaint(complaint, user) && (
+                      <button onClick={() => handleResolve(complaint._id)} className="btn-success btn-sm">
+                        <CheckIcon className="h-3.5 w-3.5" /> Mark fixed
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
+
+                <p className="mt-3 text-sm leading-relaxed text-stone-800">{complaint.text}</p>
+
+                {complaint.status === "resolved" && complaint.resolvedRemark && (
+                  <p className="mt-3 rounded-md border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                    <span className="font-medium">Fix note:</span> {complaint.resolvedRemark}
+                  </p>
+                )}
+
+                <ol className="mt-4 grid gap-3 border-t border-dashed border-stone-300 pt-4 sm:grid-cols-3">
+                  {steps(complaint).map((s) => (
+                    <li key={s.label} className="flex items-start gap-2.5">
+                      <span
+                        className={`mt-0.5 flex h-4 w-4 flex-none items-center justify-center rounded-full ${
+                          s.done ? "bg-ink text-white" : "border border-dashed border-stone-400 bg-white"
+                        }`}
+                      >
+                        {s.done && <CheckIcon className="h-2.5 w-2.5" />}
+                      </span>
+                      <div className="min-w-0 text-xs">
+                        <p className={`font-medium ${s.done ? "text-stone-800" : "text-stone-400"}`}>{s.label}</p>
+                        {s.done && s.who && <p className="truncate text-stone-500">{s.who}</p>}
+                        {s.done && s.when && <p className="text-stone-400">{formatDate(s.when)}</p>}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </li>
             ))}
-          </div>
+          </ol>
         )}
-      </div>
+      </main>
     </div>
   );
 };
 
 export default ComplaintHistory;
-

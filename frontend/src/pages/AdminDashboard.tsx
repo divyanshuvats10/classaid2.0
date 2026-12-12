@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import { EditIcon, LoadingState, PageHeader, PlusIcon, RoleBadge, SearchIcon, formatSubrole } from "../components/ui";
 import api from "../api/axios";
 import { User } from "../types";
 
@@ -12,6 +13,8 @@ const AdminDashboard = () => {
   const navigate = useNavigate();
 
   const workerSubroles = ["carpenter", "electrician", "ac_technician"];
+  const [roleFilter, setRoleFilter] = useState<"all" | User["role"]>("all");
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     const fetchData = async () => {
@@ -69,258 +72,159 @@ const AdminDashboard = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-100">
+      <div className="min-h-screen">
         <Navbar />
-        <div className="container mx-auto px-4 py-8 text-center">
-          <p className="text-gray-600">Loading...</p>
-        </div>
+        <LoadingState label="Loading users…" />
       </div>
     );
   }
 
+  const roleTabs = [
+    ["all", "All", users.length],
+    ["admin", "Admins", groupedUsers.admin.length],
+    ["worker", "Workers", groupedUsers.worker.length],
+    ["teacher", "Teachers", groupedUsers.teacher.length],
+    ["student", "Students", groupedUsers.student.length],
+  ] as const;
+  const q = query.trim().toLowerCase();
+  const visibleUsers = users.filter(
+    (u) =>
+      (roleFilter === "all" || u.role === roleFilter) &&
+      (!q || u.name.toLowerCase().includes(q) || u.registration_number.toLowerCase().includes(q))
+  );
+
   return (
-    <div className="min-h-screen bg-gray-100">
+    <div className="min-h-screen">
       <Navbar />
-      <div className="container mx-auto px-4 py-8">
-        <div className="mb-6">
-          <div className="flex items-center justify-between gap-4">
-            <h1 className="text-3xl font-bold text-gray-800">Admin Dashboard - Users</h1>
-            {/* Worker and admin accounts can only be created here, by an admin */}
+      <main className="page">
+        <PageHeader
+          title="Users"
+          subtitle={`${users.length} account${users.length === 1 ? "" : "s"}. Open a profile to see what someone has reported or fixed.`}
+          actions={
+            // Worker and admin accounts can only be created here, by an admin
             <Link to="/register" className="btn-primary">
-              Add User
+              <PlusIcon /> Add user
             </Link>
+          }
+        />
+
+        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="segmented" role="group" aria-label="Filter by role">
+            {roleTabs.map(([value, label, count]) => (
+              <button key={value} aria-pressed={roleFilter === value} onClick={() => setRoleFilter(value)}>
+                {label} <span className="text-stone-400 tabular-nums">{count}</span>
+              </button>
+            ))}
           </div>
-          <p className="text-gray-600 mt-2">Total Users: {users.length}</p>
+          <div className="relative w-full lg:w-72">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-stone-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search name or registration"
+              className="pl-9"
+              aria-label="Search users"
+            />
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-8">
-          <div className="bg-white rounded-lg shadow-lg p-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-2">Admins</h3>
-            <p className="text-3xl font-bold text-purple-600">{groupedUsers.admin.length}</p>
-          </div>
-          <div className="bg-white rounded-lg shadow-lg p-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-2">Workers</h3>
-            <p className="text-3xl font-bold text-blue-600">{groupedUsers.worker.length}</p>
-          </div>
-          <div className="bg-white rounded-lg shadow-lg p-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-2">Teachers</h3>
-            <p className="text-3xl font-bold text-orange-600">{groupedUsers.teacher.length}</p>
-          </div>
-          <div className="bg-white rounded-lg shadow-lg p-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-2">Students</h3>
-            <p className="text-3xl font-bold text-green-600">{groupedUsers.student.length}</p>
-          </div>
-        </div>
-
-        <div className="space-y-8">
-          {/* Admins Section */}
-          <div className="bg-white rounded-lg shadow-lg p-6">
-            <h2 className="text-2xl font-bold text-gray-800 mb-4 flex items-center">
-              <span className="w-4 h-4 bg-purple-600 rounded-full mr-3"></span>
-              Admins ({groupedUsers.admin.length})
-            </h2>
-            {groupedUsers.admin.length === 0 ? (
-              <p className="text-gray-500">No admins found</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-gray-300">
-                    <tr>
-                      <th className="py-2 px-3 font-semibold text-gray-700">Name</th>
-                      <th className="py-2 px-3 font-semibold text-gray-700">Registration Number</th>
-                      <th className="py-2 px-3 font-semibold text-gray-700">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {groupedUsers.admin.map((user) => (
-                      <tr key={user.registration_number} className="border-b border-gray-200 hover:bg-gray-50">
-                        <td className="py-3 px-3 text-gray-800">{user.name}</td>
-                        <td className="py-3 px-3 text-gray-600">{user.registration_number}</td>
-                        <td className="py-3 px-3">
-                          <button
-                            onClick={() => navigate(`/profile/${user.registration_number}`)}
-                            className="bg-blue-600 text-white px-3 py-1 rounded text-xs hover:bg-blue-700"
-                          >
-                            View Profile
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          {/* Workers Section */}
-          <div className="bg-white rounded-lg shadow-lg p-6">
-            <h2 className="text-2xl font-bold text-gray-800 mb-4 flex items-center">
-              <span className="w-4 h-4 bg-blue-600 rounded-full mr-3"></span>
-              Workers ({groupedUsers.worker.length})
-            </h2>
-            {groupedUsers.worker.length === 0 ? (
-              <p className="text-gray-500">No workers found</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-gray-300">
-                    <tr>
-                      <th className="py-2 px-3 font-semibold text-gray-700">Name</th>
-                      <th className="py-2 px-3 font-semibold text-gray-700">Registration Number</th>
-                      <th className="py-2 px-3 font-semibold text-gray-700">Subrole</th>
-                      <th className="py-2 px-3 font-semibold text-gray-700">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {groupedUsers.worker.map((user) => (
-                      <tr key={user.registration_number} className="border-b border-gray-200 hover:bg-gray-50">
-                        <td className="py-3 px-3 text-gray-800">{user.name}</td>
-                        <td className="py-3 px-3 text-gray-600">{user.registration_number}</td>
-                        <td className="py-3 px-3 text-gray-600">{user.subrole || "—"}</td>
-                        <td className="py-3 px-3">
-                          <div className="flex space-x-2">
-                            <button
-                              onClick={() => navigate(`/profile/${user.registration_number}`)}
-                              className="bg-blue-600 text-white px-3 py-1 rounded text-xs hover:bg-blue-700"
-                            >
-                              View Profile
+        <div className="overflow-hidden rounded-md border border-stone-200 bg-white shadow-xs">
+          {visibleUsers.length === 0 ? (
+            <div className="px-6 py-12 text-center text-sm text-stone-500">No users match.</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Registration</th>
+                    <th>Role</th>
+                    <th>Specialization</th>
+                    <th className="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleUsers.map((u) => (
+                    <tr key={u.registration_number}>
+                      <td>
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-stone-100 text-xs font-semibold text-stone-600">
+                            {u.name
+                              .split(/\s+/)
+                              .filter(Boolean)
+                              .slice(0, 2)
+                              .map((w) => w[0]!.toUpperCase())
+                              .join("")}
+                          </span>
+                          <span className="font-medium text-stone-900">{u.name}</span>
+                        </div>
+                      </td>
+                      <td className="tabular-nums">{u.registration_number}</td>
+                      <td><RoleBadge role={u.role} /></td>
+                      <td>{u.role === "worker" ? formatSubrole(u.subrole) || <span className="text-stone-400">None</span> : <span className="text-stone-300">—</span>}</td>
+                      <td>
+                        <div className="flex justify-end gap-2">
+                          {u.role === "worker" && (
+                            <button onClick={() => handleEditWorker(u)} className="btn-ghost btn-sm">
+                              <EditIcon className="h-3.5 w-3.5" /> Specialization
                             </button>
-                            <button
-                              onClick={() => handleEditWorker(user)}
-                              className="bg-purple-600 text-white px-3 py-1 rounded text-xs hover:bg-purple-700"
-                            >
-                              Edit
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          {/* Teachers Section */}
-          <div className="bg-white rounded-lg shadow-lg p-6">
-            <h2 className="text-2xl font-bold text-gray-800 mb-4 flex items-center">
-              <span className="w-4 h-4 bg-orange-600 rounded-full mr-3"></span>
-              Teachers ({groupedUsers.teacher.length})
-            </h2>
-            {groupedUsers.teacher.length === 0 ? (
-              <p className="text-gray-500">No teachers found</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-gray-300">
-                    <tr>
-                      <th className="py-2 px-3 font-semibold text-gray-700">Name</th>
-                      <th className="py-2 px-3 font-semibold text-gray-700">Registration Number</th>
-                      <th className="py-2 px-3 font-semibold text-gray-700">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {groupedUsers.teacher.map((user) => (
-                      <tr key={user.registration_number} className="border-b border-gray-200 hover:bg-gray-50">
-                        <td className="py-3 px-3 text-gray-800">{user.name}</td>
-                        <td className="py-3 px-3 text-gray-600">{user.registration_number}</td>
-                        <td className="py-3 px-3">
-                          <button
-                            onClick={() => navigate(`/profile/${user.registration_number}`)}
-                            className="bg-blue-600 text-white px-3 py-1 rounded text-xs hover:bg-blue-700"
-                          >
-                            View Profile
+                          )}
+                          <button onClick={() => navigate(`/profile/${u.registration_number}`)} className="btn-secondary btn-sm">
+                            View profile
                           </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          {/* Students Section */}
-          <div className="bg-white rounded-lg shadow-lg p-6">
-            <h2 className="text-2xl font-bold text-gray-800 mb-4 flex items-center">
-              <span className="w-4 h-4 bg-green-600 rounded-full mr-3"></span>
-              Students ({groupedUsers.student.length})
-            </h2>
-            {groupedUsers.student.length === 0 ? (
-              <p className="text-gray-500">No students found</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-gray-300">
-                    <tr>
-                      <th className="py-2 px-3 font-semibold text-gray-700">Name</th>
-                      <th className="py-2 px-3 font-semibold text-gray-700">Registration Number</th>
-                      <th className="py-2 px-3 font-semibold text-gray-700">Action</th>
+                        </div>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {groupedUsers.student.map((user) => (
-                      <tr key={user.registration_number} className="border-b border-gray-200 hover:bg-gray-50">
-                        <td className="py-3 px-3 text-gray-800">{user.name}</td>
-                        <td className="py-3 px-3 text-gray-600">{user.registration_number}</td>
-                        <td className="py-3 px-3">
-                          <button
-                            onClick={() => navigate(`/profile/${user.registration_number}`)}
-                            className="bg-blue-600 text-white px-3 py-1 rounded text-xs hover:bg-blue-700"
-                          >
-                            View Profile
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
-        {/* Edit Subrole Modal */}
         {editingWorker && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-lg shadow-2xl p-6 max-w-md w-full">
-              <h3 className="text-2xl font-bold text-gray-800 mb-4">Edit Subrole for {editingWorker.name}</h3>
-              <div className="mb-4">
-                <label className="block text-gray-700 font-semibold mb-2">Select Subrole</label>
-                <select
-                  value={editingSubrole}
-                  onChange={(e) => setEditingSubrole(e.target.value)}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                >
+          <div
+            className="modal-backdrop"
+            onClick={() => {
+              setEditingWorker(null);
+              setEditingSubrole("");
+            }}
+          >
+            <div className="modal animate-fade-in-up" role="dialog" aria-modal="true" aria-labelledby="subrole-title" onClick={(e) => e.stopPropagation()}>
+              <h3 id="subrole-title" className="text-lg font-semibold">Specialization</h3>
+              <p className="mt-1 text-sm text-stone-500">
+                {editingWorker.name} will see pending issues matching this trade under “Suggested for you”.
+              </p>
+              <div className="field mt-5">
+                <label htmlFor="subrole">Trade</label>
+                <select id="subrole" value={editingSubrole} onChange={(e) => setEditingSubrole(e.target.value)}>
                   <option value="">None</option>
                   {workerSubroles.map((subrole) => (
                     <option key={subrole} value={subrole}>
-                      {subrole.charAt(0).toUpperCase() + subrole.slice(1)}
+                      {formatSubrole(subrole)}
                     </option>
                   ))}
                 </select>
               </div>
-              <div className="flex space-x-3">
-                <button
-                  onClick={handleSaveSubrole}
-                  className="flex-1 bg-purple-600 text-white px-4 py-2 rounded-lg hover:bg-purple-700 transition"
-                >
-                  Save
-                </button>
+              <div className="mt-6 flex justify-end gap-2">
                 <button
                   onClick={() => {
                     setEditingWorker(null);
                     setEditingSubrole("");
                   }}
-                  className="flex-1 bg-gray-300 text-gray-800 px-4 py-2 rounded-lg hover:bg-gray-400 transition"
+                  className="btn-secondary"
                 >
                   Cancel
+                </button>
+                <button onClick={handleSaveSubrole} className="btn-primary">
+                  Save
                 </button>
               </div>
             </div>
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 };

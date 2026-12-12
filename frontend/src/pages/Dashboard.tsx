@@ -1,8 +1,25 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import {
+  CheckIcon,
+  ComplaintCard,
+  EmptyState,
+  PageHeader,
+  PlusIcon,
+  RoleBadge,
+  XIcon,
+  complaintPath,
+  formatSubrole,
+} from "../components/ui";
 import api from "../api/axios";
 import { User, Complaint } from "../types";
+
+// "Good morning" etc. by the local clock
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 5 ? "Working late" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+};
 
 const Dashboard = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -126,27 +143,7 @@ const Dashboard = () => {
 
   const filteredComplaints = getSortedComplaints();
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "pending":
-        return "bg-orange-500";
-      case "looking":
-        return "bg-teal-500";
-      case "resolved":
-        return "bg-green-500";
-      default:
-        return "bg-gray-500";
-    }
-  };
 
-  const getStatusLabel = (status: string) => {
-    switch (status) {
-      case "looking":
-        return "LOOKING INTO IT";
-      default:
-        return status.toUpperCase();
-    }
-  };
 
   // Reload complaints, e.g. after a refused action, since someone else may have changed them
   const refreshComplaints = async () => {
@@ -212,16 +209,7 @@ const Dashboard = () => {
     }
   };
 
-  const getActiveLikesCount = (complaint: Complaint) => {
-    return complaint.likes.filter(like => like.isActive).length;
-  };
 
-  const isLikedByUser = (complaint: Complaint, user: User | null) => {
-    if (!user) return false;
-    return complaint.likes.some(like => 
-      like.user.registrationNumber === user.registration_number && like.isActive
-    );
-  };
 
   const canResolveComplaint = (complaint: Complaint, user: User | null) => {
     if (!user) return false;
@@ -300,567 +288,304 @@ const Dashboard = () => {
     }
   }, [user, activeTab]);
 
+  const isStaff = user?.role === "admin" || user?.role === "worker";
+  const openDetails = (c: Complaint) => navigate(complaintPath(c));
+  const myTasks = complaints.filter(
+    (c) => c.status === "looking" && c.lookingInto?.registrationNumber === user?.registration_number
+  );
+  const forYou = getForYouComplaints();
+  const historyComplaints = getFilteredHistoryComplaints();
+  const counts = {
+    pending: complaints.filter((c) => c.status === "pending").length,
+    looking: complaints.filter((c) => c.status === "looking").length,
+    resolved: complaints.filter((c) => c.status === "resolved").length,
+  };
+
+  // Buttons on a complaint card, depending on the user's role and the complaint's state
+  const staffActions = (complaint: Complaint) => (
+    <>
+      {isStaff && complaint.status === "pending" && (
+        <button className="btn-primary btn-sm" onClick={() => handleMarkAsLooking(complaint._id)}>
+          Start work
+        </button>
+      )}
+      {canResolveComplaint(complaint, user) && (
+        <button className="btn-success btn-sm" onClick={() => handleResolve(complaint._id)}>
+          <CheckIcon className="h-3.5 w-3.5" /> Mark fixed
+        </button>
+      )}
+    </>
+  );
+
+  // Complaints for the main list; for workers with a specialization, "Your tasks"
+  // and "Suggested for you" are shown above, so they are left out here
+  let displayComplaints = filteredComplaints;
+  if (user?.role === "worker" && user?.subrole) {
+    const shownAbove = new Set([...forYou, ...myTasks].map((c) => c._id));
+    displayComplaints = filteredComplaints.filter((c) => !shownAbove.has(c._id));
+  }
+  const hasLocationFilters = blockFilter || floorFilter || roomFilter;
+
   return (
     <div className="min-h-screen">
       <Navbar />
-      <div className="container mx-auto px-6 py-8">
-        <div className="card mb-8">
-          <h1 className="text-5xl font-black text-orange-600 mb-4">Dashboard</h1>
-          <div className="w-24 h-1 bg-teal-500 mb-6"></div>
-          {user && (
-            <div className="bg-pattern p-6 rounded-none border-l-8 border-blue-500">
-              <p className="text-xl font-bold uppercase tracking-wide">
-                Welcome, <span className="text-red-600">{user.name}</span>
-              </p>
-              <p className="text-gray-700 font-semibold uppercase text-sm tracking-wide mt-2">
-                Role: {user.role}
-              </p>
-              <p className="text-gray-600 uppercase text-xs tracking-wide">
-                Registration: {user.registration_number}
-              </p>
-              {user.subrole && (
-                <p className="text-gray-600 uppercase text-xs tracking-wide mt-1">
-                  Specialization: {user.subrole === "ac_technician" ? "AC Technician" : user.subrole.charAt(0).toUpperCase() + user.subrole.slice(1)}
-                </p>
-              )}
-            </div>
-          )}
+      <main className="page">
+        <PageHeader
+          title={user ? `${greeting()}, ${user.name.split(" ")[0]}` : "Dashboard"}
+          subtitle={
+            user && (
+              <span className="inline-flex flex-wrap items-center gap-2">
+                <RoleBadge role={user.role} />
+                {user.subrole && <span className="badge badge-neutral">{formatSubrole(user.subrole)}</span>}
+                <span>
+                  {isStaff
+                    ? counts.pending > 0
+                      ? `${counts.pending} ${counts.pending === 1 ? "ticket is" : "tickets are"} waiting for someone to pick ${counts.pending === 1 ? "it" : "them"} up.`
+                      : "Nothing is waiting to be picked up. Nice."
+                    : "Here's where your reports stand. Spotted something new? Find the room under Blocks."}
+                </span>
+              </span>
+            )
+          }
+          actions={
+            !isStaff && (
+              <Link to="/buildings" className="btn-primary">
+                <PlusIcon /> Report an issue
+              </Link>
+            )
+          }
+        />
+
+        {/* Summary */}
+        <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="stat">
+            <p className="stat-label flex items-center gap-2"><span className="h-2 w-2 rounded-[2px] bg-amber-400" />Pending</p>
+            <p className="stat-value">{counts.pending}</p>
+          </div>
+          <div className="stat">
+            <p className="stat-label flex items-center gap-2"><span className="h-2 w-2 rounded-[2px] bg-sky-400" />In progress</p>
+            <p className="stat-value">{counts.looking}</p>
+          </div>
+          <div className="stat">
+            <p className="stat-label flex items-center gap-2"><span className="h-2 w-2 rounded-[2px] bg-emerald-400" />Resolved</p>
+            <p className="stat-value">{counts.resolved}</p>
+          </div>
+          <div className="stat border-ink bg-ink">
+            <p className="stat-label flex items-center gap-2 text-stone-400"><span className="h-2 w-2 rounded-[2px] bg-brand-500" />{isStaff ? "On your plate" : "Reported in total"}</p>
+            <p className="stat-value text-stone-50">{isStaff ? myTasks.length : complaints.length}</p>
+          </div>
         </div>
 
-        {/* Tab Navigation */}
-        {(user?.role === "admin" || user?.role === "worker") && (
-          <div className="card mb-8">
-            <div className="flex space-x-8 border-b-4 border-gray-200 pb-2">
-              <button
-                onClick={() => setActiveTab("current")}
-                className={`px-6 py-3 font-bold text-lg tracking-wide transition-all ${
-                  activeTab === "current"
-                    ? "text-orange-600 border-b-4 border-orange-600 bg-orange-50"
-                    : "text-gray-500 hover:text-orange-600 hover:bg-gray-50"
-                }`}
-              >
-                Current Tasks
-              </button>
-              <button
-                onClick={() => setActiveTab("history")}
-                className={`px-6 py-3 font-bold text-lg tracking-wide transition-all ${
-                  activeTab === "history"
-                    ? "text-orange-600 border-b-4 border-orange-600 bg-orange-50"
-                    : "text-gray-500 hover:text-orange-600 hover:bg-gray-50"
-                }`}
-              >
-                History ({getFilteredHistoryComplaints().length})
-              </button>
-            </div>
+        {isStaff && (
+          <div className="tabs mb-6" role="tablist">
+            <button role="tab" className="tab" aria-selected={activeTab === "current"} onClick={() => setActiveTab("current")}>
+              Current tasks
+            </button>
+            <button role="tab" className="tab" aria-selected={activeTab === "history"} onClick={() => setActiveTab("history")}>
+              My history
+            </button>
           </div>
         )}
 
-        {/* Current Tasks Tab Content */}
         {activeTab === "current" && (
-          <>
-            {/* "Looking Into" Section - Only for current user's complaints */}
-            {(() => {
-              const myLookingIntoComplaints = complaints.filter(
-                (c) => c.status === "looking" && c.lookingInto?.registrationNumber === user?.registration_number
-              );
-              return myLookingIntoComplaints.length > 0 && (user?.role === "admin" || user?.role === "worker") ? (
-                <div className="card-alt mb-8 border-l-orange-500">
-                  <h2 className="text-3xl font-bold text-orange-600 mb-6 tracking-wide">
-                    Looking Into ({myLookingIntoComplaints.length})
-                  </h2>
-                  <div className="grid-construct">
-                    {myLookingIntoComplaints.map((complaint) => (
-                    <div 
-                      key={complaint._id} 
-                      className="card complaint-card"
-                      onClick={() => navigate(`/buildings/${complaint.buildingNumber}/floors/${complaint.floorNumber}/rooms/${complaint.roomNumber}/objects/${complaint.objectNumber}/complaints`)}
-                    >
-                        <div className="flex justify-between items-start">
-                          <div className="flex-1">
-                            <div className="flex items-center space-x-2 mb-2">
-                              <span className="px-2 py-1 rounded text-xs font-semibold text-white bg-indigo-600">
-                                LOOKING INTO IT
-                              </span>
-                              <span className="text-sm text-gray-600">
-                                Block {complaint.buildingNumber} • Floor {complaint.floorNumber} • Room {complaint.roomNumber}
-                              </span>
-                            </div>
-                            <p className="text-gray-800 mb-2">{complaint.text}</p>
-                            <div className="flex items-center space-x-4 mb-2">
-                              <div className="flex items-center space-x-2">
-                                {complaint.status === "pending" && (
-                                  <button
-                                    onClick={() => handleLike(complaint._id)}
-                                    className={`px-3 py-1 rounded-full text-sm font-semibold transition ${
-                                      isLikedByUser(complaint, user)
-                                        ? 'bg-red-500 text-white hover:bg-red-600'
-                                        : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                                    }`}
-                                  >
-                                    {isLikedByUser(complaint, user) ? '❤️' : '🤍'} {getActiveLikesCount(complaint)}
-                                  </button>
-                                )}
-                                {complaint.status !== "pending" && getActiveLikesCount(complaint) > 0 && (
-                                  <span className="px-3 py-1 rounded-full text-sm font-semibold bg-red-100 text-red-700">
-                                    ❤️ {getActiveLikesCount(complaint)}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <div className="text-sm text-gray-600">
-                              <p>Asset: {complaint.objectNumber}</p>
-                              <p>Logged by: {complaint.loggedBy.name} ({complaint.loggedBy.registrationNumber})</p>
-                              <p>Date Logged: {new Date(complaint.dateLogged).toLocaleString()}</p>
-                            </div>
-                          </div>
-                          <div className="flex flex-col gap-3 ml-6 min-w-max">
-                            <Link
-                              to={`/buildings/${complaint.buildingNumber}/floors/${complaint.floorNumber}/rooms/${complaint.roomNumber}/objects/${complaint.objectNumber}/complaints`}
-                              className="btn-outline text-sm view-details-btn"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              View Details
-                            </Link>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleResolve(complaint._id);
-                              }}
-                              className="btn-secondary text-sm"
-                            >
-                              Resolve
-                            </button>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleRevertToPending(complaint._id);
-                              }}
-                              className="bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-lg transition font-semibold text-sm whitespace-nowrap"
-                            >
-                              Revert to Pending
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+          <div className="space-y-10">
+            {isStaff && myTasks.length > 0 && (
+              <section>
+                <div className="mb-4">
+                  <h2 className="section-title">On your plate <span className="font-normal text-stone-400">({myTasks.length})</span></h2>
+                  <p className="text-sm text-stone-500">Tickets you've started. Release one if you can't finish it.</p>
                 </div>
-              ) : null;
-            })()}
-
-            {/* "For You" Section for Workers */}
-            {user?.role === "worker" && user?.subrole && getForYouComplaints().length > 0 && (
-              <div className="card-alt mb-8 border-l-teal-500">
-                <h2 className="text-3xl font-bold text-teal-600 mb-6 tracking-wide">
-                  For You ({getForYouComplaints().length})
-                </h2>
                 <div className="grid-construct">
-                  {getForYouComplaints().map((complaint) => (
-                    <div 
-                      key={complaint._id} 
-                      className="card complaint-card"
-                      onClick={() => navigate(`/buildings/${complaint.buildingNumber}/floors/${complaint.floorNumber}/rooms/${complaint.roomNumber}/objects/${complaint.objectNumber}/complaints`)}
-                    >
-                      <div className="flex justify-between items-start">
-                        <div className="flex-1">
-                          <div className="flex items-center space-x-2 mb-2">
-                            <span className={`px-2 py-1 rounded text-xs font-semibold text-white ${getStatusColor(complaint.status)}`}>
-                              {getStatusLabel(complaint.status)}
-                            </span>
-                            <span className="text-sm text-gray-600">
-                              Block {complaint.buildingNumber} • Floor {complaint.floorNumber} • Room {complaint.roomNumber}
-                            </span>
-                          </div>
-                          <p className="text-gray-800 mb-2">{complaint.text}</p>
-                          <div className="flex items-center space-x-4 mb-2">
-                            <div className="flex items-center space-x-2">
-                              {complaint.status === "pending" && (
-                                <button
-                                  onClick={() => handleLike(complaint._id)}
-                                  className={`px-3 py-1 rounded-full text-sm font-semibold transition ${
-                                    isLikedByUser(complaint, user)
-                                      ? 'bg-red-500 text-white hover:bg-red-600'
-                                      : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                                  }`}
-                                >
-                                  {isLikedByUser(complaint, user) ? '❤️' : '🤍'} {getActiveLikesCount(complaint)}
-                                </button>
-                              )}
-                              {complaint.status !== "pending" && getActiveLikesCount(complaint) > 0 && (
-                                <span className="px-3 py-1 rounded-full text-sm font-semibold bg-red-100 text-red-700">
-                                  ❤️ {getActiveLikesCount(complaint)}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="text-sm text-gray-600">
-                            <p>Asset: {complaint.objectNumber}</p>
-                            <p>Logged by: {complaint.loggedBy.name} ({complaint.loggedBy.registrationNumber})</p>
-                            <p>Date: {new Date(complaint.dateLogged).toLocaleString()}</p>
-                            {complaint.lookingInto && (
-                              <p className="text-blue-600 mt-1">
-                                Looking into by: {complaint.lookingInto.name} ({complaint.lookingInto.registrationNumber})
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex flex-col gap-3 ml-6 min-w-max">
-                          <Link
-                            to={`/buildings/${complaint.buildingNumber}/floors/${complaint.floorNumber}/rooms/${complaint.roomNumber}/objects/${complaint.objectNumber}/complaints`}
-                            className="btn-outline text-sm view-details-btn"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            View Details
-                          </Link>
-                          {complaint.status === "pending" && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleMarkAsLooking(complaint._id);
-                              }}
-                              className="btn-primary text-sm"
-                            >
-                              Mark Looking
-                            </button>
-                          )}
-                          {canResolveComplaint(complaint, user) && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleResolve(complaint._id);
-                              }}
-                              className="btn-secondary text-sm"
-                            >
-                              Resolve
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
+                  {myTasks.map((complaint) => (
+                    <ComplaintCard
+                      key={complaint._id}
+                      complaint={complaint}
+                      user={user}
+                      onOpen={() => openDetails(complaint)}
+                      onLike={handleLike}
+                      actions={
+                        <>
+                          <button className="btn-secondary btn-sm" onClick={() => handleRevertToPending(complaint._id)}>
+                            Release
+                          </button>
+                          <button className="btn-success btn-sm" onClick={() => handleResolve(complaint._id)}>
+                            <CheckIcon className="h-3.5 w-3.5" /> Mark fixed
+                          </button>
+                        </>
+                      }
+                    />
                   ))}
                 </div>
-              </div>
+              </section>
             )}
 
-            {/* All Complaints Section */}
-            <div className="card">
-              <div className="mb-6">
-                <h2 className="text-3xl font-bold text-orange-600 mb-4 tracking-wide">{user?.role === "worker" && user?.subrole ? "All Complaints" : "Complaints"}</h2>
-                
-                {/* Filter Section for Admins and Workers */}
-                {(user?.role === "admin" || user?.role === "worker") && (
-                  <div className="bg-pattern rounded-lg p-6 mb-6 border-l-4 border-orange-500">
-                    <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-xl font-bold text-gray-800 tracking-wide">Filters</h3>
-                      {(blockFilter || floorFilter || roomFilter) && (
-                        <button
-                          onClick={() => {
-                            setBlockFilter("");
-                            setFloorFilter("");
-                            setRoomFilter("");
-                          }}
-                          className="btn-primary text-sm"
-                        >
-                          Clear All
-                        </button>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                      <div>
-                        <label className="block text-sm font-bold text-gray-700 mb-2 tracking-wide">Block Number</label>
-                        <input
-                          type="text"
-                          placeholder="e.g., A101"
-                          value={blockFilter}
-                          onChange={(e) => setBlockFilter(e.target.value)}
-                          className="w-full"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-bold text-gray-700 mb-2 tracking-wide">Floor Number</label>
-                        <input
-                          type="text"
-                          placeholder="e.g., 1"
-                          value={floorFilter}
-                          onChange={(e) => setFloorFilter(e.target.value)}
-                          className="w-full"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-bold text-gray-700 mb-2 tracking-wide">Room Number</label>
-                        <input
-                          type="text"
-                          placeholder="e.g., 101"
-                          value={roomFilter}
-                          onChange={(e) => setRoomFilter(e.target.value)}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-                
-                {/* Status Filter Buttons */}
-                <div className="flex flex-wrap space-x-2">
-                  <button
-                    onClick={() => setFilter("all")}
-                    className={`px-4 py-2 rounded ${filter === "all" ? "bg-purple-600 text-white" : "bg-gray-200"}`}
-                  >
-                    All
-                  </button>
-                  <button
-                    onClick={() => setFilter("pending")}
-                    className={`px-4 py-2 rounded ${filter === "pending" ? "bg-yellow-500 text-white" : "bg-gray-200"}`}
-                  >
-                    Pending
-                  </button>
-                  <button
-                    onClick={() => setFilter("looking")}
-                    className={`px-4 py-2 rounded ${filter === "looking" ? "bg-indigo-600 text-white" : "bg-gray-200"}`}
-                  >
-                    Looking Into
-                  </button>
-                  <button
-                    onClick={() => setFilter("resolved")}
-                    className={`px-4 py-2 rounded ${filter === "resolved" ? "bg-green-600 text-white" : "bg-gray-200"}`}
-                  >
-                    Resolved
-                  </button>
+            {user?.role === "worker" && user?.subrole && forYou.length > 0 && (
+              <section>
+                <div className="mb-4">
+                  <h2 className="section-title">In your trade <span className="font-normal text-stone-400">({forYou.length})</span></h2>
+                  <p className="text-sm text-stone-500">Waiting tickets that match what you do.</p>
+                </div>
+                <div className="grid-construct">
+                  {forYou.map((complaint) => (
+                    <ComplaintCard
+                      key={complaint._id}
+                      complaint={complaint}
+                      user={user}
+                      onOpen={() => openDetails(complaint)}
+                      onLike={handleLike}
+                      actions={staffActions(complaint)}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section>
+              <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div>
+                  <h2 className="section-title">
+                    {isStaff ? (user?.role === "worker" && user?.subrole ? "All other complaints" : "All complaints") : "Your complaints"}
+                  </h2>
+                  <p className="text-sm text-stone-500">
+                    {isStaff ? "Waiting tickets first: staff reports, then teachers, then students; oldest first within each." : "Everything you've reported."}
+                  </p>
+                </div>
+                <div className="segmented" role="group" aria-label="Filter by status">
+                  {([
+                    ["all", "All"],
+                    ["pending", "Pending"],
+                    ["looking", "In progress"],
+                    ["resolved", "Resolved"],
+                  ] as const).map(([value, label]) => (
+                    <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>
+                      {label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              {(() => {
-                // Filter out "For You" complaints from the all complaints list for workers
-                let displayComplaints = filteredComplaints;
-                if (user?.role === "worker" && user?.subrole) {
-                  const forYouIds = new Set(getForYouComplaints().map((c) => c._id));
-                  displayComplaints = filteredComplaints.filter((c) => !forYouIds.has(c._id));
-                }
-                
-                const hasFilters = blockFilter || floorFilter || roomFilter;
-                const noResultsMessage = hasFilters 
-                  ? "No complaints found matching your filters"
-                  : "No complaints found";
-                
-                return displayComplaints.length === 0 ? (
-                  <p className="text-gray-500 text-center py-8">{noResultsMessage}</p>
-                ) : (
-                  <div className="grid-construct">
-                    {displayComplaints.map((complaint) => (
-                    <div 
-                      key={complaint._id} 
-                      className="card complaint-card"
-                      onClick={() => navigate(`/buildings/${complaint.buildingNumber}/floors/${complaint.floorNumber}/rooms/${complaint.roomNumber}/objects/${complaint.objectNumber}/complaints`)}
-                    >
-                      <div className="flex justify-between items-start">
-                        <div className="flex-1">
-                          <div className="flex items-center space-x-2 mb-2">
-                            <span className={`px-2 py-1 rounded text-xs font-semibold text-white ${getStatusColor(complaint.status)}`}>
-                              {getStatusLabel(complaint.status)}
-                            </span>
-                            <span className="text-sm text-gray-600">
-                              Block {complaint.buildingNumber} • Floor {complaint.floorNumber} • Room {complaint.roomNumber}
-                            </span>
-                          </div>
-                          <p className="text-gray-800 mb-2">{complaint.text}</p>
-                          <div className="flex items-center space-x-4 mb-2">
-                            <div className="flex items-center space-x-2">
-                              {complaint.status === "pending" && (
-                                <button
-                                  onClick={() => handleLike(complaint._id)}
-                                  className={`px-3 py-1 rounded-full text-sm font-semibold transition ${
-                                    isLikedByUser(complaint, user)
-                                      ? 'bg-red-500 text-white hover:bg-red-600'
-                                      : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                                  }`}
-                                >
-                                  {isLikedByUser(complaint, user) ? '❤️' : '🤍'} {getActiveLikesCount(complaint)}
-                                </button>
-                              )}
-                              {complaint.status !== "pending" && getActiveLikesCount(complaint) > 0 && (
-                                <span className="px-3 py-1 rounded-full text-sm font-semibold bg-red-100 text-red-700">
-                                  ❤️ {getActiveLikesCount(complaint)}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="text-sm text-gray-600">
-                            <p>Asset: {complaint.objectNumber}</p>
-                            <p>Logged by: {complaint.loggedBy.name} ({complaint.loggedBy.registrationNumber})</p>
-                            <p>Date: {new Date(complaint.dateLogged).toLocaleString()}</p>
-                            {complaint.lookingInto && (
-                              <p className="text-blue-600 mt-1">
-                                Looking into by: {complaint.lookingInto.name} ({complaint.lookingInto.registrationNumber})
-                              </p>
-                            )}
-                            {complaint.status === "resolved" && complaint.resolvedBy && (
-                              <p className="text-green-600 mt-1">
-                                Resolved by: {complaint.resolvedBy.name} on {new Date(complaint.dateResolved!).toLocaleString()}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex flex-col gap-3 ml-6 min-w-max">
-                          <Link
-                            to={`/buildings/${complaint.buildingNumber}/floors/${complaint.floorNumber}/rooms/${complaint.roomNumber}/objects/${complaint.objectNumber}/complaints`}
-                            className="btn-outline text-sm view-details-btn"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            View Details
-                          </Link>
-                          {(user?.role === "admin" || user?.role === "worker") && complaint.status === "pending" && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleMarkAsLooking(complaint._id);
-                              }}
-                              className="btn-primary text-sm"
-                            >
-                              Mark Looking
-                            </button>
-                          )}
-                          {canResolveComplaint(complaint, user) && (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleResolve(complaint._id);
-                              }}
-                              className="btn-secondary text-sm"
-                            >
-                              Resolve
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+              {isStaff && (
+                <div className="mb-5 flex flex-wrap items-end gap-3 rounded-md border border-stone-200 bg-white p-4">
+                  <div className="field w-28">
+                    <label htmlFor="f-block">Block</label>
+                    <input id="f-block" placeholder="Any" value={blockFilter} onChange={(e) => setBlockFilter(e.target.value)} />
                   </div>
-                );
-              })()}
-            </div>
-          </>
+                  <div className="field w-28">
+                    <label htmlFor="f-floor">Floor</label>
+                    <input id="f-floor" placeholder="Any" value={floorFilter} onChange={(e) => setFloorFilter(e.target.value)} />
+                  </div>
+                  <div className="field w-28">
+                    <label htmlFor="f-room">Room</label>
+                    <input id="f-room" placeholder="Any" value={roomFilter} onChange={(e) => setRoomFilter(e.target.value)} />
+                  </div>
+                  {hasLocationFilters && (
+                    <button
+                      className="btn-ghost"
+                      onClick={() => {
+                        setBlockFilter("");
+                        setFloorFilter("");
+                        setRoomFilter("");
+                      }}
+                    >
+                      <XIcon className="h-3.5 w-3.5" /> Clear filters
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {displayComplaints.length === 0 ? (
+                <EmptyState
+                  title={
+                    hasLocationFilters
+                      ? "Nothing matches that block, floor or room"
+                      : isStaff
+                        ? "Nothing broken right now"
+                        : filter === "all"
+                          ? "You haven't reported anything yet"
+                          : "Nothing in this list"
+                  }
+                >
+                  {hasLocationFilters
+                    ? "Try clearing a filter."
+                    : isStaff
+                      ? "Enjoy it while it lasts."
+                      : filter === "all" && "Wobbly fan? Dead projector? Open the room from Blocks and tap the thing that's broken."}
+                </EmptyState>
+              ) : (
+                <div className="grid-construct">
+                  {displayComplaints.map((complaint) => (
+                    <ComplaintCard
+                      key={complaint._id}
+                      complaint={complaint}
+                      user={user}
+                      onOpen={() => openDetails(complaint)}
+                      onLike={handleLike}
+                      actions={staffActions(complaint)}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
         )}
 
-        {/* History Tab Content */}
-        {activeTab === "history" && (user?.role === "admin" || user?.role === "worker") && (
-          <div className="card">
-            <h2 className="text-3xl font-bold text-orange-600 mb-6 tracking-wide">
-              Task History ({getFilteredHistoryComplaints().length} tasks)
-            </h2>
-            
-            {/* History Filter Buttons */}
-            <div className="flex flex-wrap gap-2 mb-6">
-              <button
-                onClick={() => setHistoryFilter("today")}
-                className={`px-4 py-2 rounded ${historyFilter === "today" ? "bg-purple-600 text-white" : "bg-gray-200"}`}
-              >
-                Today
-              </button>
-              <button
-                onClick={() => setHistoryFilter("week")}
-                className={`px-4 py-2 rounded ${historyFilter === "week" ? "bg-purple-600 text-white" : "bg-gray-200"}`}
-              >
-                Past Week
-              </button>
-              <button
-                onClick={() => setHistoryFilter("month")}
-                className={`px-4 py-2 rounded ${historyFilter === "month" ? "bg-purple-600 text-white" : "bg-gray-200"}`}
-              >
-                Past Month
-              </button>
-              <button
-                onClick={() => setHistoryFilter("all")}
-                className={`px-4 py-2 rounded ${historyFilter === "all" ? "bg-purple-600 text-white" : "bg-gray-200"}`}
-              >
-                All History
-              </button>
-              <button
-                onClick={() => setHistoryFilter("custom")}
-                className={`px-4 py-2 rounded ${historyFilter === "custom" ? "bg-purple-600 text-white" : "bg-gray-200"}`}
-              >
-                Custom Range
-              </button>
+        {activeTab === "history" && isStaff && (
+          <section>
+            <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+              <div>
+                <h2 className="section-title">
+                  Work you've closed <span className="font-normal text-stone-400">({historyComplaints.length})</span>
+                </h2>
+                <p className="text-sm text-stone-500">Complaints closed by you in the selected period.</p>
+              </div>
+              <div className="segmented" role="group" aria-label="Time period">
+                {([
+                  ["today", "Today"],
+                  ["week", "Past week"],
+                  ["month", "Past month"],
+                  ["all", "All time"],
+                  ["custom", "Custom"],
+                ] as const).map(([value, label]) => (
+                  <button key={value} aria-pressed={historyFilter === value} onClick={() => setHistoryFilter(value)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Custom Date Range Inputs */}
             {historyFilter === "custom" && (
-              <div className="bg-gray-50 rounded-lg p-4 mb-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Start Date</label>
-                    <input
-                      type="date"
-                      value={customStartDate}
-                      onChange={(e) => setCustomStartDate(e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">End Date</label>
-                    <input
-                      type="date"
-                      value={customEndDate}
-                      onChange={(e) => setCustomEndDate(e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                    />
-                  </div>
+              <div className="mb-5 flex flex-wrap items-end gap-3 rounded-md border border-stone-200 bg-white p-4">
+                <div className="field w-44">
+                  <label htmlFor="h-start">From</label>
+                  <input id="h-start" type="date" value={customStartDate} onChange={(e) => setCustomStartDate(e.target.value)} />
+                </div>
+                <div className="field w-44">
+                  <label htmlFor="h-end">To</label>
+                  <input id="h-end" type="date" value={customEndDate} onChange={(e) => setCustomEndDate(e.target.value)} />
                 </div>
               </div>
             )}
-            
-            {getFilteredHistoryComplaints().length === 0 ? (
-              <div className="text-center py-8">
-                <p className="text-gray-500">No resolved tasks found for the selected period.</p>
-              </div>
+
+            {historyComplaints.length === 0 ? (
+              <EmptyState title="Nothing closed in this period">Pick a longer stretch of time above.</EmptyState>
             ) : (
               <div className="grid-construct">
-                {getFilteredHistoryComplaints().map((complaint) => (
-                  <div 
-                    key={complaint._id} 
-                    className="card complaint-card"
-                    onClick={() => navigate(`/buildings/${complaint.buildingNumber}/floors/${complaint.floorNumber}/rooms/${complaint.roomNumber}/objects/${complaint.objectNumber}/complaints`)}
-                  >
-                    <div className="flex justify-between items-start">
-                      <div className="flex-1">
-                        <div className="flex items-center space-x-2 mb-2">
-                          <span className="px-2 py-1 rounded text-xs font-semibold text-white bg-green-600">
-                            RESOLVED
-                          </span>
-                          <span className="text-sm text-gray-600">
-                            Block {complaint.buildingNumber} • Floor {complaint.floorNumber} • Room {complaint.roomNumber}
-                          </span>
-                        </div>
-                        <p className="text-gray-800 mb-2">{complaint.text}</p>
-                        <div className="text-sm text-gray-600 space-y-1">
-                          <p>Asset: {complaint.objectNumber}</p>
-                          <p>Resolved on: {new Date(complaint.dateResolved!).toLocaleString()}</p>
-                          {complaint.resolvedRemark && (
-                            <p className="mt-2 text-green-700">
-                              <span className="font-semibold">Remark:</span> {complaint.resolvedRemark}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex flex-col gap-3 ml-6 min-w-max">
-                        <Link
-                          to={`/buildings/${complaint.buildingNumber}/floors/${complaint.floorNumber}/rooms/${complaint.roomNumber}/objects/${complaint.objectNumber}/complaints`}
-                          className="btn-outline text-sm view-details-btn"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          View Details
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
+                {historyComplaints.map((complaint) => (
+                  <ComplaintCard
+                    key={complaint._id}
+                    complaint={complaint}
+                    user={user}
+                    onOpen={() => openDetails(complaint)}
+                    showHistory={false}
+                  />
                 ))}
               </div>
             )}
-          </div>
+          </section>
         )}
-      </div>
+      </main>
     </div>
   );
 };
 
 export default Dashboard;
-
