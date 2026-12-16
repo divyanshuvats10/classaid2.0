@@ -1,6 +1,6 @@
 # ClassAid — College Room Management System
 
-**🔗 Live demo:** _not deployed yet_ · **Deployment versions:** [Kubernetes (Minikube)](https://github.com/divyanshuvats10/ClassAid_Kubernetes) · [Jenkins CI](https://github.com/divyanshuvats10/ClassAid_jenkins)
+**🔗 Live demo:** [classaid2-0.vercel.app](https://classaid2-0.vercel.app) (try any role from the login page; the free server takes ~30 s to wake up) · **Deployment versions:** [Kubernetes (Minikube)](https://github.com/divyanshuvats10/ClassAid_Kubernetes) · [Jenkins CI](https://github.com/divyanshuvats10/ClassAid_jenkins)
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white) ![React](https://img.shields.io/badge/React_19-20232A?logo=react) ![Express](https://img.shields.io/badge/Express_5-000000?logo=express) ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white) ![Tailwind](https://img.shields.io/badge/Tailwind_4-06B6D4?logo=tailwindcss&logoColor=white)
 

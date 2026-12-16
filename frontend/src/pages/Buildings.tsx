@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import Navbar from "../components/Navbar";
-import { Elevation, EmptyState, PageHeader, PlusIcon, SearchIcon, TrashIcon, XIcon } from "../components/ui";
+import { Elevation, EmptyState, PageHeader, PlusIcon, SearchIcon, TrashIcon, XIcon, LoadingState } from "../components/ui";
 import api from "../api/axios";
 import { Building, BlockTemplate, User } from "../types";
 
 const Buildings = () => {
+  const [loading, setLoading] = useState(true);
   const [buildings, setBuildings] = useState<Building[]>([]);
   const [user, setUser] = useState<User | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -45,6 +46,8 @@ const Buildings = () => {
         }
       } catch (error) {
         console.error("Error fetching data:", error);
+      } finally {
+        setLoading(false);
       }
     };
     fetchData();
@@ -174,7 +177,9 @@ const Buildings = () => {
           )}
         </div>
 
-        {sortedAndFiltered.length === 0 ? (
+        {loading ? (
+          <LoadingState label="Loading blocks…" />
+        ) : sortedAndFiltered.length === 0 ? (
           <EmptyState title={searchQuery ? "No blocks match your search" : "No blocks yet"}>
             {isAdmin && !searchQuery && "Use “Add block” to create the first one."}
           </EmptyState>

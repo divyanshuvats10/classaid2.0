@@ -5,6 +5,7 @@ import {
   CheckIcon,
   ComplaintCard,
   EmptyState,
+  LoadingState,
   PageHeader,
   PlusIcon,
   RoleBadge,
@@ -37,6 +38,7 @@ const greeting = () => {
 };
 
 const Dashboard = () => {
+  const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [filter, setFilter] = useState<"all" | "pending" | "looking" | "resolved">("all");
@@ -64,6 +66,8 @@ const Dashboard = () => {
         setComplaints(response.data.complaints);
       } catch (error) {
         console.error("Error fetching dashboard data:", error);
+      } finally {
+        setLoading(false);
       }
     };
     fetchData();
@@ -513,7 +517,9 @@ const Dashboard = () => {
                 </div>
               )}
 
-              {displayComplaints.length === 0 ? (
+              {loading ? (
+                <LoadingState label="Loading tickets…" />
+              ) : displayComplaints.length === 0 ? (
                 <EmptyState
                   title={
                     hasLocationFilters

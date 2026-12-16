@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
-import { EmptyState, PageHeader, PlusIcon, SearchIcon, TrashIcon, XIcon } from "../components/ui";
+import { EmptyState, PageHeader, PlusIcon, SearchIcon, TrashIcon, XIcon, LoadingState } from "../components/ui";
 import api from "../api/axios";
 import { Room, User, Complaint } from "../types";
 
 const Rooms = () => {
   const { buildingNumber, floorNumber } = useParams<{ buildingNumber: string; floorNumber: string }>();
+
+  const [loading, setLoading] = useState(true);
 
   const [rooms, setRooms] = useState<Room[]>([]);
   const [user, setUser] = useState<User | null>(null);
@@ -70,6 +72,8 @@ const Rooms = () => {
         }
       } catch (error) {
         console.error("Error fetching data:", error);
+      } finally {
+        setLoading(false);
       }
     };
 
@@ -196,7 +200,9 @@ const Rooms = () => {
           </div>
         )}
 
-        {sortedAndFilteredRooms.length === 0 ? (
+        {loading ? (
+          <LoadingState label="Loading rooms…" />
+        ) : sortedAndFilteredRooms.length === 0 ? (
           <EmptyState title={searchQuery ? "No rooms match your search" : "No rooms yet"}>
             {isAdmin && !searchQuery && "Use “Add room” to create the first one."}
           </EmptyState>

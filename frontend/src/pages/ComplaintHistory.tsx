@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
-import { CheckIcon, EmptyState, LikeButton, Location, PageHeader, PlusIcon, StatusBadge, formatDate, ticketNo } from "../components/ui";
+import { CheckIcon, EmptyState, LikeButton, Location, PageHeader, PlusIcon, StatusBadge, formatDate, ticketNo, LoadingState } from "../components/ui";
 import { objectLabel } from "../utils/typeColors";
 import api from "../api/axios";
 import { Complaint, User } from "../types";
@@ -13,6 +13,7 @@ const ComplaintHistory = () => {
     roomNumber: string;
     objectNumber: string;
   }>();
+  const [loading, setLoading] = useState(true);
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [user, setUser] = useState<User | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -29,6 +30,8 @@ const ComplaintHistory = () => {
         setComplaints(complaintsResponse.data);
       } catch (error) {
         console.error("Error fetching data:", error);
+      } finally {
+        setLoading(false);
       }
     };
     if (buildingNumber && floorNumber && roomNumber && objectNumber) {
@@ -186,7 +189,9 @@ const ComplaintHistory = () => {
         )}
 
         <h2 className="section-title mb-4">History</h2>
-        {complaints.length === 0 ? (
+        {loading ? (
+          <LoadingState label="Loading history…" />
+        ) : complaints.length === 0 ? (
           <EmptyState title="Clean record">Nobody has reported a problem with this one. Yet.</EmptyState>
         ) : (
           <ol className="space-y-4">

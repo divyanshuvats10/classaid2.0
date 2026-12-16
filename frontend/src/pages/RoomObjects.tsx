@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import RoomLayoutView from "../components/RoomLayoutView";
 import { TYPE_COLORS, TYPE_DISPLAY_NAME, needsRepair, objectLabel } from "../utils/typeColors";
-import { EditIcon, EmptyState, PageHeader, PlusIcon, XIcon } from "../components/ui";
+import { EditIcon, EmptyState, PageHeader, PlusIcon, XIcon, LoadingState } from "../components/ui";
 import api from "../api/axios";
 import { ObjectType, User, Layout } from "../types";
 
@@ -13,6 +13,7 @@ const RoomObjects = () => {
     floorNumber: string;
     roomNumber: string;
   }>();
+  const [loading, setLoading] = useState(true);
   const [objects, setObjects] = useState<ObjectType[]>([]);
   const [user, setUser] = useState<User | null>(null);
   const [layout, setLayout] = useState<Layout | null>(null);
@@ -33,6 +34,8 @@ const RoomObjects = () => {
         }
       } catch (error) {
         console.error("Error fetching data:", error);
+      } finally {
+        setLoading(false);
       }
     };
     if (buildingNumber && floorNumber && roomNumber) {
@@ -136,7 +139,9 @@ const RoomObjects = () => {
           </section>
         )}
 
-        {objects.length === 0 ? (
+        {loading ? (
+          <LoadingState label="Loading this room…" />
+        ) : objects.length === 0 ? (
           <EmptyState title="No items in this room yet">
             {isAdmin && (
               <button onClick={() => navigate(`${roomPath}/layout-editor`)} className="btn-primary mt-3">

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
-import { ChevronRight, EmptyState, PageHeader, PlusIcon, SearchIcon, TrashIcon, XIcon } from "../components/ui";
+import { ChevronRight, EmptyState, PageHeader, PlusIcon, SearchIcon, TrashIcon, XIcon, LoadingState } from "../components/ui";
 import api from "../api/axios";
 import { Floor, User } from "../types";
 
 const Floors = () => {
   const { buildingNumber } = useParams<{ buildingNumber: string }>();
+  const [loading, setLoading] = useState(true);
   const [floors, setFloors] = useState<Floor[]>([]);
   const [user, setUser] = useState<User | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -35,6 +36,8 @@ const Floors = () => {
         setFloors(floorsResponse.data);
       } catch (error) {
         console.error("Error fetching data:", error);
+      } finally {
+        setLoading(false);
       }
     };
     if (buildingNumber) {
@@ -128,7 +131,9 @@ const Floors = () => {
           </div>
         )}
 
-        {sortedAndFilteredFloors.length === 0 ? (
+        {loading ? (
+          <LoadingState label="Loading floors…" />
+        ) : sortedAndFilteredFloors.length === 0 ? (
           <EmptyState title={searchQuery ? "No floors match your search" : "No floors yet"}>
             {isAdmin && !searchQuery && "Use “Add floor” to create the first one."}
           </EmptyState>
