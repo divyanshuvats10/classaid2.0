@@ -86,6 +86,7 @@ const Navbar = () => {
                 <span className="font-mono text-[11px] text-stone-500">{user.registration_number}</span>
               </span>
               <RoleBadge role={user.role} />
+              {user.guest && <span className="badge badge-pending">Guest</span>}
             </Link>
             <button onClick={handleLogout} className="btn-ghost" title="Log out">
               <LogoutIcon />
@@ -123,6 +124,7 @@ const Navbar = () => {
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium text-stone-900">{user.name}</span>
                 <RoleBadge role={user.role} />
+                {user.guest && <span className="badge badge-pending">Guest</span>}
               </div>
               <button onClick={handleLogout} className="btn-secondary btn-sm">
                 <LogoutIcon className="h-3.5 w-3.5" /> Log out

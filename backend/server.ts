@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import session from "express-session";
 import cors from "cors";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import dotenv from "dotenv";
 import User from "./models/User";
 import Building from "./models/Building";
@@ -29,7 +30,8 @@ mongoose
 // Middleware
 app.use(
   cors({
-    origin: "http://localhost:5173",
+    // Comma-separated list, e.g. CLIENT_ORIGIN=https://classaid.vercel.app
+    origin: (process.env.CLIENT_ORIGIN || "http://localhost:5173").split(",").map((o) => o.trim()),
     credentials: true
   })
 );
@@ -54,6 +56,7 @@ declare module "express-session" {
       registration_number: string;
       name: string;
       role: string;
+      guest?: boolean;
     };
   }
 }
@@ -72,6 +75,55 @@ async function archiveComplaints(filter: Record<string, unknown>) {
   );
 }
 
+
+// Guest sign-in: one click logs a visitor in as a demo account for a role.
+// Student, teacher and worker accounts come from `npm run seed:demo`; the guest
+// admin is created on first use with a random password nobody knows.
+// Set GUEST_LOGIN=off to turn it off.
+const GUEST_ACCOUNTS: Record<string, string> = {
+  student: "1RN21CS101",
+  teacher: "FAC101",
+  worker: "W101",
+  admin: "GUEST-ADMIN",
+};
+const guestLoginEnabled = () => process.env.GUEST_LOGIN !== "off";
+
+app.post("/guest-login", async (req: Request, res: Response) => {
+  if (!guestLoginEnabled()) return res.status(404).json({ message: "Guest sign-in is turned off" });
+  const role = req.body?.role;
+  if (typeof role !== "string" || !GUEST_ACCOUNTS[role]) {
+    return res.status(400).json({ message: "Pick student, teacher, worker or admin" });
+  }
+  try {
+    const registration_number = GUEST_ACCOUNTS[role];
+    let user = await User.findOne({ registration_number });
+    if (!user && role === "admin") {
+      user = await new User({
+        registration_number,
+        name: "Guest Admin",
+        role: "admin",
+        password: crypto.randomBytes(24).toString("hex"),
+      }).save();
+    }
+    if (!user || user.role !== role) {
+      return res.status(503).json({ message: "Guest accounts aren't set up yet. Run npm run seed:demo on the server." });
+    }
+    req.session.user = { registration_number: user.registration_number, name: user.name, role: user.role, guest: true };
+    res.json({ message: "Login successful", user: req.session.user });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+// Guests can try everything except changes that are hard to undo for the next
+// visitor: deleting anything, or creating accounts.
+app.use((req: Request, res: Response, next) => {
+  if (req.session.user?.guest && (req.method === "DELETE" || req.path === "/register")) {
+    return res.status(403).json({ message: "That's turned off in the guest demo. Everything else works." });
+  }
+  next();
+});
 
 // Register Route
 app.post("/register", async (req: Request, res: Response) => {
@@ -159,7 +211,7 @@ app.get("/dashboard", async (req: Request, res: Response) => {
     } else if (user.role === "student" || user.role === "teacher") {
       complaints = await Complaint.find({ ...visibleComplaints, "loggedBy.registrationNumber": user.registration_number }).sort({ dateLogged: -1 });
     }
-    res.json({ user, complaints });
+    res.json({ user: { ...user.toObject(), guest: !!req.session.user.guest }, complaints });
   } catch (err) {
     console.error("Error fetching complaints:", err);
     res.status(500).json({ message: "Failed to fetch complaints" });
@@ -617,7 +669,7 @@ app.patch("/buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/layo
 
     // Open complaints override what the editor sent, so saving a layout that was
     // loaded before a complaint came in (or after one was resolved) cannot undo it
-    await reconcileRoomAssets(req.params.buildingNumber, req.params.floorNumber, req.params.roomNumber, assets);
+    await reconcileRoomAssets(String(req.params.buildingNumber), String(req.params.floorNumber), String(req.params.roomNumber), assets);
 
     room.layout = {
       layoutType: ["layout1", "custom", "none"].includes(layout.layoutType) ? layout.layoutType : "custom",
@@ -746,7 +798,7 @@ app.delete("/buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/obj
     return res.status(403).json({ message: "Unauthorized: Admins only" });
   }
   const { type, number } = req.params;
-  const typeNum = parseInt(number);
+  const typeNum = parseInt(String(number));
   try {
     const building = await Building.findOne({ buildingNumber: req.params.buildingNumber });
     if (!building) {
@@ -789,7 +841,7 @@ app.patch("/buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/obje
   try {
     const { status, row, col } = req.body;
     const { type, number } = req.params;
-    const typeNum = parseInt(number);
+    const typeNum = parseInt(String(number));
     
     const building = await Building.findOne({ buildingNumber: req.params.buildingNumber });
     if (!building) {
@@ -822,7 +874,7 @@ app.patch("/buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/obje
     if (col !== undefined) typeAssets[objectIndex].col = col;
 
     // An object with an open complaint stays broken until the complaint is resolved
-    await reconcileRoomAssets(req.params.buildingNumber, req.params.floorNumber, req.params.roomNumber, room.layout.assets);
+    await reconcileRoomAssets(String(req.params.buildingNumber), String(req.params.floorNumber), String(req.params.roomNumber), room.layout.assets);
 
     await building.save();
     res.json({ message: "Object updated successfully", object: typeAssets[objectIndex] });
@@ -938,7 +990,7 @@ app.patch("/complaints/:id/looking", async (req: Request, res: Response) => {
       { new: true }
     );
     if (!complaint) {
-      return rejectTransition(res, req.params.id, "mark as looking into it");
+      return rejectTransition(res, String(req.params.id), "mark as looking into it");
     }
     res.json({ message: "Complaint marked as looking into it", complaint });
   } catch (error) {
@@ -975,7 +1027,7 @@ app.patch("/complaints/:id/revert-pending", async (req: Request, res: Response) 
       if (current && !current.archived && current.status === "looking") {
         return res.status(403).json({ message: "You can only revert complaints you are looking into" });
       }
-      return rejectTransition(res, req.params.id, "revert to pending");
+      return rejectTransition(res, String(req.params.id), "revert to pending");
     }
     res.json({ message: "Complaint reverted to pending", complaint });
   } catch (error) {
@@ -1030,7 +1082,7 @@ app.patch("/complaints/:id/resolve", async (req: Request, res: Response) => {
       if (isWorker && current && !current.archived && current.status === "pending") {
         return res.status(403).json({ message: "Unauthorized: You can only resolve complaints you're currently looking into" });
       }
-      return rejectTransition(res, req.params.id, "resolve");
+      return rejectTransition(res, String(req.params.id), "resolve");
     }
 
     // Set the object back to working, unless it still has other open complaints

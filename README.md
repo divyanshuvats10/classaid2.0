@@ -98,6 +98,8 @@ npm install
 PORT=5000
 MONGODB_URI=mongodb://localhost:27017/college-room
 SESSION_SECRET=your-secret-key-change-this-in-production
+CLIENT_ORIGIN=http://localhost:5173   # frontend URL(s) allowed to call the API, comma-separated
+GUEST_LOGIN=on                        # set to "off" to hide the one-click guest roles
 ```
 
 4. Seed the database with the first admin and the blocks (see [Seeding the Database](#seeding-the-database)):
@@ -131,7 +133,7 @@ npm install
 npm run dev
 ```
 
-The frontend will run on `http://localhost:5173`
+The frontend will run on `http://localhost:5173`. It calls the API at `http://localhost:5000`; to use another address, set `VITE_API_URL` (for example in `frontend/.env.local`).
 
 ## Seeding the Database
 
@@ -240,6 +242,10 @@ The run is reproducible: it builds the same data each time. Existing users are n
 npm run seed:demo -- --reset
 ```
 
+#### Try as a guest
+
+The login page has **Try it as a guest** buttons for Student, Teacher, Worker and Admin, so visitors can explore without an account. They sign in as `1RN21CS101`, `FAC101` and `W101` from this seed, and as a `GUEST-ADMIN` account that is created on first use with a random password. Guests can do everything except delete things or create accounts, so the demo stays intact for the next visitor. Set `GUEST_LOGIN=off` to turn it off.
+
 To remove the demo data completely, run the command below. It deletes the demo complaints and demo accounts, and clears the broken marks they left on room maps:
 
 ```bash
@@ -286,6 +292,7 @@ All routes use the session cookie set by `/login`. "Admin" and "Staff" (admin or
 ### Authentication
 - `POST /register` - Sign up (students and teachers; admins can create any role)
 - `POST /login` - Log in with registration number and password
+- `POST /guest-login` - Log in as the guest account for a role (`{ "role": "student" | "teacher" | "worker" | "admin" }`)
 - `POST /logout` - Log out
 - `GET /dashboard` - Current user and the tickets they can see
 

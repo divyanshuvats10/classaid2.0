@@ -3,6 +3,7 @@ export interface User {
   name: string;
   role: "student" | "worker" | "admin" | "teacher";
   subrole?: string;
+  guest?: boolean;
 }
 
 export interface ObjectType {
