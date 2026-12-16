@@ -272,7 +272,7 @@ The frontend goes on Vercel and the backend on Render, with MongoDB Atlas as the
 
 **Frontend (Vercel project, root directory `frontend`)**
 - Framework preset Vite; no environment variables needed.
-- If your Render URL is not `https://classaid-api.onrender.com`, change it in `frontend/vercel.json`.
+- If your Render URL is not `https://classaid2-0.onrender.com`, change it in `frontend/vercel.json`.
 
 **Data:** run `npm run seed:blocks` and `npm run seed:demo` once from `backend` with `MONGODB_URI` set to the Atlas connection string. Add `npm run seed:admin` if you want a real admin account too.
 
