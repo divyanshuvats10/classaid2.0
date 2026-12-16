@@ -655,7 +655,10 @@ app.get("/buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/object
       Object.entries(room.layout.assets).forEach(([type, objects]: [string, any]) => {
         if (Array.isArray(objects)) {
           objects.forEach((obj: any) => {
-            allObjects.push({ ...obj, type, objectNumber: `${type}-${obj.number}` });
+            // Subdocuments must become plain objects first: spreading one copies
+            // Mongoose internals instead of fields, which dropped `status`
+            const plain = typeof obj.toObject === "function" ? obj.toObject() : obj;
+            allObjects.push({ ...plain, type, objectNumber: `${type}-${obj.number}` });
           });
         }
       });

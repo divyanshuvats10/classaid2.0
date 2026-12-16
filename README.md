@@ -4,61 +4,75 @@
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white) ![React](https://img.shields.io/badge/React_19-20232A?logo=react) ![Express](https://img.shields.io/badge/Express_5-000000?logo=express) ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white) ![Tailwind](https://img.shields.io/badge/Tailwind_4-06B6D4?logo=tailwindcss&logoColor=white)
 
-![ClassAid home page](docs/screenshot.png)
+ClassAid is where students and teachers report what's broken in a classroom, and where the maintenance team picks it up and closes it out. Every block, floor and room on campus has a map of its furniture and equipment, so a report points at the exact fan, projector or chair. Each report becomes a ticket that moves from **waiting** to **in progress** to **fixed**, and everyone can see who is on it.
+
+![ClassAid home page](docs/screenshots/home.png)
 
 ### Highlights
 
-- **31 REST endpoints** in a TypeScript Express 5 API, covering a Block → Floor → Room → Object hierarchy and complaints on each object.
-- **Role-based access** for Admin, Worker and Student, using server-side sessions and bcrypt-hashed passwords.
-- **Drag-and-drop room layout editor** that places each object where it sits in the real room, so a complaint points to the exact desk or fan.
-- **Complaint history per object and per worker**, with filters.
+- **Room maps, not forms.** Each room has a grid layout of its boards, projectors, ACs, fans, tables and chairs. Tap an item to report it; items with open tickets show as needing repair.
+- **Tickets with a full trail.** Short ticket numbers, a reported → in progress → fixed timeline, the worker's fix note, and "Me too" votes instead of duplicate reports.
+- **Work goes to the right trade.** Workers are electricians, carpenters or AC technicians, and their dashboard shows the waiting tickets that match what they fix.
+- **Performance page for admins.** Backlog per trade, and per worker: how many fixed, how quickly they start and finish, and a pace score that compares each job with the usual time for that kind of object.
+- **Block types.** 60 blocks are created from reusable block templates, then edited independently with a drag-and-drop layout editor.
+- **35 REST endpoints** in a TypeScript Express 5 API, with session auth, bcrypt-hashed passwords and role checks on every write.
+
+## 📸 Screenshots
+
+| Worker dashboard | Room map |
+|---|---|
+| ![Worker dashboard with tickets](docs/screenshots/dashboard.png) | ![Room map with an AC flagged for repair](docs/screenshots/room-map.png) |
+| **Ticket history** | **Admin performance** |
+| ![An AC ticket in progress](docs/screenshots/ticket.png) | ![Performance page with backlog by trade and worker table](docs/screenshots/performance.png) |
 
 ## 🏗️ Architecture
 
 ```mermaid
 flowchart LR
     S[Student] --> F
-    W[Worker] --> F
+    T[Teacher] --> F
+    W[Worker<br/>electrician / carpenter / AC] --> F
     A[Admin] --> F
-    F[React 19 + TypeScript<br/>Vite, Tailwind] -->|REST, session cookie| API[Express 5 API<br/>TypeScript]
-    API -->|express-session + bcrypt| AUTH{Role check<br/>Admin / Worker / Student}
-    AUTH --> DB[(MongoDB<br/>Buildings, Complaints,<br/>Users, Layout templates)]
+    F[React 19 + TypeScript<br/>Vite, Tailwind 4] -->|REST, session cookie| API[Express 5 API<br/>TypeScript]
+    API -->|express-session + bcrypt| AUTH{Role check}
+    AUTH --> DB[(MongoDB<br/>Buildings, Complaints, Users,<br/>Block types, Layout templates)]
 ```
 
 ```
-Block ──▶ Floor ──▶ Room ──▶ Object ──▶ Complaints (status + history)
+Block ──▶ Floor ──▶ Room ──▶ Object ──▶ Tickets (waiting → in progress → fixed)
 ```
-
-
-A full-stack web application for managing college buildings, rooms, and equipment complaints. The system tracks infrastructure issues and supports students, workers, and admins with role-based access control.
 
 ## Technology Stack
 
 ### Frontend
 - **React 19** with Vite and TypeScript
-- **React Router DOM 7.4.1** for routing
-- **Tailwind CSS 4.1.4** for styling
+- **React Router 7** for routing
+- **Tailwind CSS 4** with a small design system (`src/index.css`, `src/components/ui.tsx`)
+- Fonts: Bricolage Grotesque, Instrument Sans, JetBrains Mono
 - Runs on `http://localhost:5173`
 
 ### Backend
-- **Node.js** with **Express 5.1.0** and TypeScript
-- **MongoDB** with **Mongoose 8.13.1**
-- **Express Session** for authentication
-- **bcryptjs** for password hashing
+- **Node.js** with **Express 5** and TypeScript
+- **MongoDB** with **Mongoose 8**
+- **express-session** for authentication, **bcryptjs** for password hashing
 - Runs on `http://localhost:5000`
 
 ## Features
 
-### User Roles
-- **Student**: Can view buildings/rooms and submit complaints
-- **Worker**: Can view all complaints and resolve them
-- **Admin**: Full access (CRUD for buildings, floors, rooms, objects, and resolve complaints)
+### Roles
+| Role | Can do |
+|---|---|
+| **Student / Teacher** | Browse blocks, floors and rooms; report problems on an item; press "Me too" on existing tickets; follow their own reports. Can sign up themselves. |
+| **Worker** | Everything above, plus see all tickets, start work on one, release it, and mark it fixed with a note. Workers with a trade see matching tickets under "In your trade". |
+| **Admin** | Everything, plus create and delete blocks, floors, rooms and items, edit room layouts, manage block types, create worker and admin accounts, set worker trades, and see the Performance page. |
 
-### Core Functionality
-1. **User Management & Authentication**: Session-based authentication with role-based access
-2. **Hierarchical Data Structure**: Blocks → Floors → Rooms → Objects
-3. **Complaint Management**: Submit, track, and resolve complaints
-4. **Admin Features**: Create/delete blocks, floors, rooms, and objects
+### Core functionality
+1. **Room hierarchy:** Blocks → Floors → Rooms → Objects, with a grid layout per room.
+2. **Tickets:** report, start, release, fix (with a note), and "Me too" votes. Only one worker can claim a ticket, and only once.
+3. **Object status:** an item with an open ticket is marked as needing repair on the room map, and goes back to working when its tickets are fixed.
+4. **History:** every item keeps its ticket history; workers see what they fixed today, this week, this month or between two dates; profiles show what a person reported or fixed.
+5. **Deletes keep history:** deleting a block, floor, room or item archives its tickets instead of deleting them, so fixed work still counts.
+6. **Block types:** save a block as a type and create new blocks from it.
 
 ## Setup Instructions
 
@@ -245,94 +259,92 @@ Finds the first room numbered `101` that has a layout and saves its layout as th
 ```
 ClassAid/
 ├── backend/
-│   ├── models/
-│   │   ├── User.ts
-│   │   ├── Building.ts
-│   │   └── Complaint.ts
-│   ├── server.ts
-│   ├── package.json
-│   └── tsconfig.json
+│   ├── models/            # User, Building, Complaint, BlockTemplate, LayoutTemplate
+│   ├── scripts/           # seed:admin, seed:blocks, seed:demo, seed:layout
+│   ├── utils/             # room status sync, trades, block-type copying, default layout
+│   ├── server.ts          # Express API
+│   └── package.json
 ├── frontend/
 │   ├── src/
-│   │   ├── components/
-│   │   │   ├── Navbar.tsx
-│   │   │   └── ProtectedRoute.tsx
-│   │   ├── pages/
-│   │   │   ├── Home.tsx
-│   │   │   ├── Login.tsx
-│   │   │   ├── Register.tsx
-│   │   │   ├── Dashboard.tsx
-│   │   │   ├── Buildings.tsx
-│   │   │   ├── Floors.tsx
-│   │   │   ├── Rooms.tsx
-│   │   │   ├── RoomObjects.tsx
-│   │   │   └── ComplaintHistory.tsx
-│   │   ├── api/
-│   │   │   └── axios.ts
-│   │   ├── types/
-│   │   │   └── index.ts
-│   │   ├── App.tsx
-│   │   ├── main.tsx
-│   │   └── index.css
-│   ├── package.json
-│   └── vite.config.ts
+│   │   ├── components/    # Navbar, AuthLayout, RoomLayoutView, shared ui.tsx
+│   │   ├── pages/         # Home, Login, Register, Dashboard, Buildings, Floors, Rooms,
+│   │   │                  # RoomObjects, ComplaintHistory, LayoutEditorDnd, Profile,
+│   │   │                  # AdminDashboard (users), Performance
+│   │   ├── utils/         # asset sizes, type colours, room101 layout
+│   │   ├── api/axios.ts
+│   │   ├── types/index.ts
+│   │   └── index.css      # design system
+│   └── package.json
+├── docs/screenshots/
 └── README.md
 ```
 
 ## API Endpoints
 
+All routes use the session cookie set by `/login`. "Admin" and "Staff" (admin or worker) mark restricted routes.
+
 ### Authentication
-- `POST /register` - User registration
-- `POST /login` - User login (registration number and password only)
-- `POST /logout` - User logout
-- `GET /dashboard` - Get user info and complaints
+- `POST /register` - Sign up (students and teachers; admins can create any role)
+- `POST /login` - Log in with registration number and password
+- `POST /logout` - Log out
+- `GET /dashboard` - Current user and the tickets they can see
 
-### Blocks (Buildings)
-- `GET /buildings` - List all blocks
-- `POST /buildings` - Create block (admin only, block number 1-60, name optional)
-- `DELETE /buildings/:buildingNumber` - Delete block (admin only)
+### Blocks, floors and rooms
+- `GET /buildings` - List blocks
+- `POST /buildings` - Create a block, optionally from a block type (Admin)
+- `DELETE /buildings/:buildingNumber` - Delete a block (Admin)
+- `GET /buildings/:buildingNumber/floors` - List floors
+- `POST /buildings/:buildingNumber/floors` - Add a floor (Admin)
+- `DELETE /buildings/:buildingNumber/floors/:floorNumber` - Delete a floor (Admin)
+- `GET /buildings/:b/floors/:f/rooms` - List rooms
+- `POST /buildings/:b/floors/:f/rooms` - Add a room (Admin)
+- `DELETE /buildings/:b/floors/:f/rooms/:r` - Delete a room (Admin)
 
-### Floors
-- `GET /buildings/:buildingNumber/floors` - Get floors
-- `POST /buildings/:buildingNumber/floors` - Add floor (admin only)
-- `DELETE /buildings/:buildingNumber/floors/:floorNumber` - Delete floor (admin only)
-
-### Rooms
-- `GET /buildings/:buildingNumber/floors/:floorNumber/rooms` - Get rooms
-- `POST /buildings/:buildingNumber/floors/:floorNumber/rooms` - Add room (admin only)
-- `DELETE /buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber` - Delete room (admin only)
+### Layouts and block types
+- `GET /buildings/:b/floors/:f/rooms/:r/layout` - Room layout
+- `PATCH /buildings/:b/floors/:f/rooms/:r/layout` - Save room layout (Admin)
+- `GET /layout-templates` - List room layout templates
+- `POST /layout-templates` - Save a room layout template (Admin)
+- `GET /block-templates` - List block types (Admin)
+- `POST /buildings/:buildingNumber/save-as-type` - Save a block as a block type (Admin)
+- `DELETE /block-templates/:templateName` - Delete a block type (Admin)
 
 ### Objects
-- `GET /buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/objects` - Get objects
-- `POST /buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/objects` - Add object (admin only)
-- `DELETE /buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/objects/:objectNumber` - Delete object (admin only)
+- `GET /buildings/:b/floors/:f/rooms/:r/objects` - Items in a room, with status
+- `POST /buildings/:b/floors/:f/rooms/:r/objects` - Add an item (Admin)
+- `PATCH /buildings/:b/floors/:f/rooms/:r/objects/:type/:number` - Update an item (Admin)
+- `DELETE /buildings/:b/floors/:f/rooms/:r/objects/:type/:number` - Delete an item (Admin)
 
-### Complaints
-- `GET /buildings/:buildingNumber/floors/:floorNumber/rooms/:roomNumber/objects/:objectNumber/complaints` - Get complaints for object
-- `POST /complaints` - Submit complaint
-- `PATCH /complaints/:id/resolve` - Resolve complaint (admin/worker only)
+### Tickets (complaints)
+- `GET /buildings/:b/floors/:f/rooms/:r/objects/:objectNumber/complaints` - Ticket history for an item
+- `POST /complaints` - Report a problem
+- `POST /complaints/:id/like` - Toggle "Me too"
+- `PATCH /complaints/:id/looking` - Start work on a waiting ticket (Staff)
+- `PATCH /complaints/:id/revert-pending` - Release a ticket (Staff; workers only their own)
+- `PATCH /complaints/:id/resolve` - Mark fixed, with an optional note (Staff; workers only their own)
+- `GET /complaints/resolved` - All fixed tickets (Staff)
 
-### Admin
-- `GET /users` - List users (admin only)
-- `GET /admin/performance?days=30` - Worker performance and backlog by trade; `days` is 7, 30, 90 or 0 for all time (admin only)
+### Users and performance
+- `GET /users` - List users (Admin)
+- `GET /users/:registrationNumber` - A user's profile (Admin, or the user themselves)
+- `PATCH /users/:registration_number/subrole` - Set a worker's trade (Admin)
+- `GET /admin/performance?days=30` - Backlog by trade and per-worker performance; `days` is 7, 30, 90 or 0 for all time (Admin)
 
 ## Usage
 
-1. **Register/Login**: Create an account or login with registration number and password
-2. **Navigate**: Start from Blocks → Select Block (1-60) → Select Floor → Select Room → View Objects
-3. **Submit Complaints**: Students can submit complaints for specific objects
-4. **Resolve Complaints**: Admins and Workers can resolve complaints
-5. **Manage Infrastructure**: Admins can create/delete blocks, floors, rooms, and objects
+1. **Seed and log in.** Run the seed scripts (see [Seeding the Database](#seeding-the-database)), then log in as `admin` / `admin123`, or as a demo user with password `pass123` (for example `W101` for a worker, `1RN21CS101` for a student).
+2. **Report something.** Blocks → a block → a floor → a room, then tap the broken item on the room map and describe the problem.
+3. **Fix it.** As a worker, open the dashboard, press **Start work** on a ticket, then **Mark fixed** with a note when done.
+4. **Run the place.** As an admin, manage blocks, rooms and layouts, add worker accounts and set their trade under **Users**, and check **Performance** for the backlog and who's doing the fixing.
 
-## Security Features
+## Security
 
-- Password hashing with bcryptjs
+- Passwords hashed with bcryptjs
 - Session-based authentication with httpOnly cookies
-- Role-based access control
-- CORS configuration
-- Protected routes on frontend and backend
+- Role checks on every restricted route; worker and admin accounts can only be created by an admin
+- Ticket state changes are atomic, so two workers can't claim or close the same ticket
+- CORS limited to the frontend origin
 
 ## License
 
 ISC
-
