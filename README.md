@@ -260,6 +260,24 @@ npm run seed:layout
 
 Finds the first room numbered `101` that has a layout and saves its layout as the `layout1` room template, replacing any existing one. If there is no such room, it saves the default classroom layout. `seed:blocks` only uses `layout1` for block types it creates after that point.
 
+## Deploying
+
+The frontend goes on Vercel and the backend on Render, with MongoDB Atlas as the database. The browser only talks to the Vercel domain: `frontend/vercel.json` forwards `/api/*` to the Render backend, so the login cookie stays first-party.
+
+**Backend (Render web service, root directory `backend`)**
+- Build command: `npm install --include=dev && npm run build`
+- Start command: `npm start`
+- Health check path: `/health`
+- Environment: `NODE_ENV=production`, `MONGODB_URI` (Atlas), `SESSION_SECRET` (a long random string; the server will not start without it)
+
+**Frontend (Vercel project, root directory `frontend`)**
+- Framework preset Vite; no environment variables needed.
+- If your Render URL is not `https://classaid-api.onrender.com`, change it in `frontend/vercel.json`.
+
+**Data:** run `npm run seed:blocks` and `npm run seed:demo` once from `backend` with `MONGODB_URI` set to the Atlas connection string. Add `npm run seed:admin` if you want a real admin account too.
+
+Sessions are stored in MongoDB (`sessions` collection), so logins survive restarts.
+
 ## Project Structure
 
 ```

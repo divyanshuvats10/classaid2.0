@@ -1,6 +1,7 @@
 import express, { Request, Response } from "express";
 import mongoose from "mongoose";
 import session from "express-session";
+import MongoStore from "connect-mongo";
 import cors from "cors";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
@@ -19,6 +20,14 @@ dotenv.config();
 
 const app = express();
 const port = process.env.PORT || 5000;
+const isProduction = process.env.NODE_ENV === "production";
+
+if (isProduction && !process.env.SESSION_SECRET) {
+  throw new Error("Set SESSION_SECRET before starting in production.");
+}
+// Render (and the Vercel rewrite in front of it) terminate HTTPS at a proxy.
+// Trusting it lets Express see the request as secure and set secure cookies.
+app.set("trust proxy", 1);
 
 // MongoDB connection
 const MONGODB_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/college-room";
@@ -41,9 +50,12 @@ app.use(
     secret: process.env.SESSION_SECRET || "your-secret-key-change-this",
     resave: false,
     saveUninitialized: false,
+    // Sessions live in MongoDB, so logins survive restarts (free hosts restart often)
+    store: MongoStore.create({ mongoUrl: MONGODB_URI, ttl: 24 * 60 * 60 }),
     cookie: {
       httpOnly: true,
-      secure: false, // Set to true in production with HTTPS
+      secure: isProduction, // HTTPS only in production
+      sameSite: "lax",
       maxAge: 24 * 60 * 60 * 1000 // 24 hours
     }
   })
@@ -75,6 +87,11 @@ async function archiveComplaints(filter: Record<string, unknown>) {
   );
 }
 
+
+// For the host's health check
+app.get("/health", (_req: Request, res: Response) => {
+  res.json({ status: mongoose.connection.readyState === 1 ? "ok" : "starting" });
+});
 
 // Guest sign-in: one click logs a visitor in as a demo account for a role.
 // Student, teacher and worker accounts come from `npm run seed:demo`; the guest
